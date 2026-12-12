@@ -18,7 +18,7 @@ The current C ABI version is **86** and the document schema is **186**.
 | `occt-parametric` (kernel regeneration) | Schema 186 | Active development |
 | Sketch studio and viewer (`occt-view --serve`) | — | Edits the same documents; adds no capability of its own |
 
-Tests: C 8/8, bridge 220, parametric core 86, kernel 829, view command 110,
+Tests: C 8/8, bridge 220, parametric core 86, kernel 828, example order scan 1, view command 110,
 model command 118, viewer Node 486 and MCP Python 32, all passing. The scale
 benchmark suite covers geometry, document operations, sketch authoring, MCP
 and model-command publication, with enforced time budgets. Formatting and Clippy are clean across all crates. Full

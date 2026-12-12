@@ -3,15 +3,22 @@
 //! OCCT operations can return faces in an order that follows memory
 //! addresses (hollow and offset did, on stable-sketch-references), so a rebuild
 //! could renumber faces and change outputs. This rebuilds each example document
-//! several times, each in a fresh session after a different heap shift, and
+//! twice, each time in a fresh session after a different heap shift, and
 //! compares the order of faces, edges, and vertices in every feature output of
 //! every instance. A document that fails must fail the same way every time.
 
-use super::*;
-use std::collections::BTreeSet;
+//!
+//! This is its own test binary, run after the library's tests, so its busy
+//! threads do not slow the library's timing tests.
+
+use occt_bridge::{Session, Shape, ShapeType};
+use occt_parametric::*;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-const BUILDS: usize = 4;
+/// Two builds suffice: the orders OCCT varied changed on nearly every call.
+/// Each extra build adds about 3 s to this test.
+const BUILDS: usize = 2;
 
 type Fingerprints = BTreeMap<(String, String), Vec<[i64; 6]>>;
 
@@ -77,9 +84,12 @@ fn documents(path: &Path) -> Vec<(String, ModelDocument)> {
         .collect()
 }
 
-/// What varied between builds of one document, or nothing.
-fn instability(label: &str, document: &ModelDocument) -> Vec<String> {
-    let builds: Vec<_> = (0..BUILDS).map(|shift| build(document, shift)).collect();
+/// What varied between the builds of one document, or nothing.
+fn instability(
+    label: &str,
+    document: &ModelDocument,
+    builds: Vec<Result<Fingerprints, String>>,
+) -> Vec<String> {
     if builds.iter().any(Result::is_err) {
         let outcomes: BTreeSet<_> = builds.iter().map(|b| b.as_ref().err()).collect();
         return if outcomes.len() == 1 {
@@ -147,28 +157,46 @@ fn every_example_rebuilds_with_one_topology_order() {
         "found only {} documents",
         documents.len()
     );
-    let threads = std::thread::available_parallelism().map_or(4, usize::from);
+    // Each build is its own task, so one slow document's builds run side by
+    // side. Larger documents, which tend to build slowest, start first; the
+    // largest single build bounds this test's time.
+    let mut tasks: Vec<(usize, usize)> = (0..documents.len())
+        .flat_map(|document| (0..BUILDS).map(move |shift| (document, shift)))
+        .collect();
+    let sizes: Vec<usize> = documents
+        .iter()
+        .map(|(_, document)| serde_json::to_string(document).unwrap().len())
+        .collect();
+    tasks.sort_by_key(|&(document, shift)| (std::cmp::Reverse(sizes[document]), document, shift));
+    let results: Vec<Vec<std::sync::OnceLock<Result<Fingerprints, String>>>> = documents
+        .iter()
+        .map(|_| (0..BUILDS).map(|_| std::sync::OnceLock::new()).collect())
+        .collect();
     let next = std::sync::atomic::AtomicUsize::new(0);
-    let mut problems: Vec<String> = std::thread::scope(|scope| {
-        let workers: Vec<_> = (0..threads)
-            .map(|_| {
-                scope.spawn(|| {
-                    let mut found = Vec::new();
-                    loop {
-                        let index = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                        let Some((label, document)) = documents.get(index) else {
-                            return found;
-                        };
-                        found.extend(instability(label, document));
-                    }
-                })
-            })
-            .collect();
-        workers
-            .into_iter()
-            .flat_map(|worker| worker.join().unwrap())
-            .collect()
+    let threads = std::thread::available_parallelism().map_or(4, usize::from);
+    std::thread::scope(|scope| {
+        for _ in 0..threads {
+            scope.spawn(|| {
+                while let Some(&(document, shift)) =
+                    tasks.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+                {
+                    let built = build(&documents[document].1, shift);
+                    results[document][shift].set(built).unwrap();
+                }
+            });
+        }
     });
+    let mut problems: Vec<String> = documents
+        .iter()
+        .zip(results)
+        .flat_map(|((label, document), builds)| {
+            let builds = builds
+                .into_iter()
+                .map(|build| build.into_inner().unwrap())
+                .collect();
+            instability(label, document, builds)
+        })
+        .collect();
     problems.sort();
     assert!(
         problems.is_empty(),
