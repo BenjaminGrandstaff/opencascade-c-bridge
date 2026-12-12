@@ -613,7 +613,9 @@ values 33 ms, the requirement report 2 ms, and an override edit with
 regeneration and assembly checks 0.74 s. Instances sharing a
 generated variant are tessellated once, so 10,000 pattern members export in
 about a quarter second. The renderer's tests run with
-`node --test rust/occt-parametric/src/bin/view/web/*.test.mjs`.
+`node --test --test-concurrency=1 rust/occt-parametric/src/bin/view/web/*.test.mjs`.
+One file at a time keeps the timed tests (label layout, the offset guide)
+from competing for the CPU; Node runs files in parallel by default.
 Annotation work is lazy and bounded per selected instance, with one cached
 result keyed by model version. Late requests cannot replace a newer instance
 or pair new geometry with older controls. Save waits for queued edits to finish.
