@@ -3,7 +3,7 @@
 //! OCCT operations can return faces in an order that follows memory
 //! addresses (hollow and offset did, on stable-sketch-references), so a rebuild
 //! could renumber faces and change outputs. This rebuilds each example document
-//! twice, each time in a fresh session after a different heap shift, and
+//! three times, each in a fresh session after a different heap shift, and
 //! compares the order of faces, edges, and vertices in every feature output of
 //! every instance. A document that fails must fail the same way every time.
 
@@ -16,9 +16,10 @@ use occt_parametric::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-/// Two builds suffice: the orders OCCT varied changed on nearly every call.
-/// Each extra build adds about 3 s to this test.
-const BUILDS: usize = 2;
+/// The orders OCCT varied changed on nearly every call, so two builds catch
+/// them; a third improves the odds for an order that varies only sometimes.
+/// Each build adds about 3 s to this test.
+const BUILDS: usize = 3;
 
 type Fingerprints = BTreeMap<(String, String), Vec<[i64; 6]>>;
 
