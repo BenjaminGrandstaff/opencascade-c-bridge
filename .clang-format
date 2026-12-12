@@ -1,0 +1,29 @@
+# C and C++ formatting for src/, include/ and tests/.
+#
+# The existing sources predate this file and are formatted by hand, so format
+# only the lines you change, not whole files:
+#
+#   git clang-format            # staged changes
+#   git clang-format HEAD~1     # changes since a commit
+#
+# These settings are the closest match to the existing code.
+BasedOnStyle: Google
+IndentWidth: 4
+ColumnLimit: 120
+PointerAlignment: Left
+DerivePointerAlignment: false
+AlignAfterOpenBracket: AlwaysBreak
+BinPackParameters: false
+BinPackArguments: false
+AllowShortFunctionsOnASingleLine: Empty
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLambdasOnASingleLine: All
+SpacesBeforeTrailingComments: 2
+FixNamespaceComments: true
+SortIncludes: Never
+IncludeBlocks: Preserve
+AccessModifierOffset: -4
+BreakBeforeBinaryOperators: NonAssignment
+Cpp11BracedListStyle: true
+AllowAllArgumentsOnNextLine: true
+AllowAllParametersOfDeclarationOnNextLine: false

@@ -418,6 +418,10 @@ known remaining findings are tracked in the [roadmap quality table](ROADMAP.md#c
 tools/cpp-lint/run.sh
 ```
 
+C and C++ formatting is configured by [`.clang-format`](.clang-format). The
+existing sources are formatted by hand, so format only the lines you change
+with `git clang-format`, not whole files.
+
 Coverage uses LLVM source-based instrumentation for both languages in the
 same kind of container. The C API test and every Rust suite run against the
 instrumented library, and the merged result is printed as a summary and
