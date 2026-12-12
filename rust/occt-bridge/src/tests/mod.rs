@@ -8,6 +8,7 @@ mod draft;
 mod exchange;
 mod extrusion_limits;
 mod face_holes;
+mod face_order;
 mod face_pull;
 mod helix;
 mod history;
