@@ -1911,8 +1911,10 @@ pub(crate) fn radial_case(definition: &FamilyDefinition) -> Outcome {
         format!(
             "inspection: {CONTROLS} radial position controls sharing a primary-axis frame turn"
         ),
-        // Each hole's two envelope fits relinearize their 1 mrad turn.
-        Duration::from_secs(1),
+        // Each hole's two envelope fits relinearize their 1 mrad turn, about
+        // three times the work of the other 10,000-control cases, so the
+        // budget gives the same twofold headroom they have.
+        Duration::from_secs(2),
         Expectation::Required,
         || {
             // 100 nominal holes, 25 around at each of 4 heights, as the

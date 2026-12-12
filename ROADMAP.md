@@ -1846,7 +1846,8 @@ tracks status and order.
   a clocking datum the frame turns freely about the axis, shared by controls
   with the same datum references, so bolt circles and cross-hole patterns
   located only to the axis are evaluated. 10,000 radial holes around a bore
-  at MMB share one turn in 0.71 s (1 s budget).
+  at MMB share one turn in 1.0 s (2 s budget; 0.71 s when added, on a faster
+  machine).
 
 - Common datum axis shift (schema 140 and ABI 69 unchanged). A common datum
   axis A-B referenced at MMB or LMB shifts and tilts: each member uses its
