@@ -335,3 +335,48 @@ fn plane_cycles_unknown_faces_and_degenerate_constructions_are_rejected() {
     let skew = &planes.iter().find(|(id, _)| id == "skew").unwrap().1;
     assert!(skew.as_ref().unwrap_err().message.contains("parallel"));
 }
+
+/// Instance datums follow base chains (inspection and the solver resolve
+/// datums through the graph, indexing the family only for a base).
+#[test]
+fn instance_datums_follow_their_base_planes() {
+    let mut d = document();
+    d.family.datums.extend([
+        datum(
+            "floor",
+            DatumKind::Plane {
+                origin: lengths(0., 0., 5.),
+                normal: scalars(0., 0., 1.),
+            },
+        ),
+        datum(
+            "raised",
+            DatumKind::OffsetPlane {
+                base: PlaneBase::Datum("floor".into()),
+                distance: mm(3.),
+            },
+        ),
+        datum(
+            "tilt",
+            DatumKind::AnglePlane {
+                base: PlaneBase::Datum("raised".into()),
+                hinge: scalars(1., 0., 0.),
+                angle_radians: ScalarExpr::Literal(Quantity::scalar(std::f64::consts::FRAC_PI_2)),
+            },
+        ),
+    ]);
+    let d = ModelDocument::from_json(&d.to_json_pretty().unwrap()).unwrap();
+    let mut graph = InstanceGraph::new(&d.family);
+    graph.add_base("part", HashMap::new(), "test").unwrap();
+    let plane = |id: &str| match graph.datum("part", id).unwrap() {
+        ResolvedDatum::Plane { origin, normal } => (origin, normal),
+        other => panic!("{id} resolved to {other:?}"),
+    };
+    let (origin, normal) = plane("floor");
+    assert!(close(origin, [0., 0., 5.]) && close(normal, [0., 0., 1.]));
+    let (origin, normal) = plane("raised");
+    assert!(close(origin, [0., 0., 8.]) && close(normal, [0., 0., 1.]));
+    // A quarter turn about +X takes +Z to X × Z = -Y.
+    let (origin, normal) = plane("tilt");
+    assert!(close(origin, [0., 0., 8.]) && close(normal, [0., -1., 0.]));
+}

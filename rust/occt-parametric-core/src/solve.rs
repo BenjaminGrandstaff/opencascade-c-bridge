@@ -254,12 +254,7 @@ impl<'definition> InstanceGraph<'definition> {
         let parameters = resolve_parameters(definition, &resolved.instance.overrides)?;
         Ok(Endpoint::Free {
             instance,
-            local: resolve_datum(
-                &datum_index(&definition.datums),
-                &declaration.id,
-                &parameters,
-                &NoFaces,
-            )?,
+            local: resolve_declared_datum(&definition.datums, declaration, &parameters)?,
             frames: resolved
                 .frames
                 .iter()

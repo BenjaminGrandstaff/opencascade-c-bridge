@@ -492,12 +492,7 @@ impl<'definition> InstanceGraph<'definition> {
                 ModelError::new(format!("unknown datum '{datum}' on instance '{instance}'"))
             })?;
         let parameters = resolve_parameters(definition, &resolved.instance.overrides)?;
-        let mut value = resolve_datum(
-            &datum_index(&definition.datums),
-            &declaration.id,
-            &parameters,
-            &NoFaces,
-        )?;
+        let mut value = resolve_declared_datum(&definition.datums, declaration, &parameters)?;
         for placement in std::iter::once(resolved.placement).chain(resolved.frames) {
             value = value.transformed(&placement.normalized()?);
         }

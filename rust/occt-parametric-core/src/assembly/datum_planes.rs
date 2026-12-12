@@ -83,6 +83,21 @@ pub fn datum_index(datums: &[DatumDefinition]) -> HashMap<&str, &DatumDefinition
         .collect()
 }
 
+/// Resolves `declaration`, one of `datums`, without model geometry. The
+/// datums are indexed only to follow a base datum, so the many lookups of
+/// datums with no base (inspection resolves one per control) stay cheap.
+pub fn resolve_declared_datum(
+    datums: &[DatumDefinition],
+    declaration: &DatumDefinition,
+    parameters: &HashMap<String, ParameterValue>,
+) -> Result<ResolvedDatum, ModelError> {
+    declaration.kind.resolve(
+        parameters,
+        &|base| resolve_datum(&datum_index(datums), base, parameters, &NoFaces),
+        &NoFaces,
+    )
+}
+
 /// Resolves datum `id`, following base datums. A chain longer than the
 /// datum count is a cycle. O(chain length × (expression size + face query)).
 pub fn resolve_datum(

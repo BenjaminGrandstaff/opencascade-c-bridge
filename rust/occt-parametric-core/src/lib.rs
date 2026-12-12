@@ -74,7 +74,7 @@ pub use assembly::{
 };
 pub use assembly::{
     NoFaces, PlaneBase, PlaneFaces, StandInFaces, datum_chain, datum_dependencies, datum_index,
-    datum_reads_faces, plane_x_axis, project_into_plane, resolve_datum,
+    datum_reads_faces, plane_x_axis, project_into_plane, resolve_datum, resolve_declared_datum,
 };
 pub use materials::{
     MaterialData, MaterialGrade, MaterialProperty, MaterialStrength, MaterialTemperatureLimit,
