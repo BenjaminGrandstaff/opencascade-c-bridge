@@ -17,7 +17,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[3]
 BINARY = pathlib.Path(os.environ.get('OCCT_MODEL_BINARY', ROOT / 'rust/occt-parametric/target/debug/occt-model')).resolve()
 SERVER = ROOT / 'tools/model/mcp_server.py'
 
-from client import Client
+from client import BINARY, Client
 
 class McpTests(unittest.TestCase):
     def setUp(self):
@@ -1150,7 +1150,7 @@ class McpTests(unittest.TestCase):
         with socket.socket() as probe:
             probe.bind(('127.0.0.1', 0))
             port = probe.getsockname()[1]
-        viewer = pathlib.Path(os.environ.get('OCCT_MODEL_BINARY', '')).resolve().parent / 'occt-view'
+        viewer = BINARY.parent / 'occt-view'
         process = subprocess.Popen([str(viewer), str(path), '--serve', '--port', str(port), '--output', 'body', '--no-open'],
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.addCleanup(lambda: (process.terminate(), process.wait()))

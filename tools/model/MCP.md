@@ -153,7 +153,13 @@ initialization/discovery/errors, exercise bracket build/edit/reject/repair and
 artifact reads, reject path traversal, and stop/clean timed-out and cancelled
 workers (including repeated cancellation).
 
+The tests drive `occt-model` and its companion commands (`occt-view`,
+`occt-drawing-export`, `occt-motion-study` and the rest) from
+`rust/occt-parametric/target/debug`, so build every binary first; `cargo test`
+alone does not.
+
 ```sh
+cargo build --manifest-path rust/occt-parametric/Cargo.toml --bins
 python3 -m venv /tmp/occt-mcp-tests
 /tmp/occt-mcp-tests/bin/pip install -r tools/model/requirements-dev.txt
 LD_LIBRARY_PATH="$PWD/build" /tmp/occt-mcp-tests/bin/python \
