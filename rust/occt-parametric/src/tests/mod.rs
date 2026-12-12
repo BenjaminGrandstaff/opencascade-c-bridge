@@ -16,6 +16,7 @@ mod drawing;
 mod dxf_export;
 mod dxf_import;
 mod exact_walls;
+mod example_order;
 mod expressions;
 mod face_colors;
 mod fasteners;
