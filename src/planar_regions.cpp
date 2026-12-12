@@ -190,7 +190,7 @@ occt_bridge_status_t discover_regions(
     TopoDS_Compound result;
     if (const char* error = selected_region_cells(cells, to_local, seeds, seed_count, result))
         return fail(session, OCCT_BRIDGE_INVALID_GEOMETRY, error);
-    return store_shape(session, result, out_shape);
+    return store_result(session, result, out_shape);
 }
 
 }  // namespace

@@ -366,7 +366,7 @@ occt_bridge_status_t create_text_shape(
     if (const char* error = text_faces(contours, builder, pen, align, compound)) {
         return fail(session, OCCT_BRIDGE_INVALID_GEOMETRY, error);
     }
-    return store_shape(session, compound, out_shape);
+    return store_result(session, compound, out_shape);
 }
 
 }  // namespace

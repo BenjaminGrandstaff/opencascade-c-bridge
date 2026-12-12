@@ -201,7 +201,7 @@ occt_bridge_status_t build_solid_from_inputs(
     if (!analyzer.IsValid() || std::abs(result_volume - expected_volume) > volume_tolerance) {
         return fail(session, OCCT_BRIDGE_INVALID_GEOMETRY, "solid boundaries do not form a valid solid");
     }
-    return store_shape(session, solid, out_shape);
+    return store_result(session, solid, out_shape);
 }
 
 }  // namespace

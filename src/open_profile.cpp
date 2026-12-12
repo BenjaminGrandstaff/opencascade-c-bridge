@@ -143,6 +143,6 @@ occt_bridge_status_t occt_bridge_create_open_profile_face(
         if (status != OCCT_BRIDGE_OK) {
             return status;
         }
-        return store_shape_with_entries(session, face, out_shape, std::move(entries));
+        return store_result_with_entries(session, face, out_shape, std::move(entries));
     });
 }

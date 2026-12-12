@@ -260,7 +260,7 @@ occt_bridge_status_t occt_bridge_create_faceted_stone(
         if (!analyzer.IsValid()) {
             return fail(session, OCCT_BRIDGE_INVALID_GEOMETRY, "faceted stone is not a valid BREP");
         }
-        return store_shape(session, shape, out_shape);
+        return store_result(session, shape, out_shape);
     });
 }
 
@@ -340,11 +340,11 @@ occt_bridge_status_t occt_bridge_create_wall_torch(
         flame_builder.Add(flame, lower_flame.Shape());
         flame_builder.Add(flame, upper_flame.Shape());
 
-        occt_bridge_status_t status = store_shape(session, fixture, &out_torch->fixture_shape);
+        occt_bridge_status_t status = store_result(session, fixture, &out_torch->fixture_shape);
         if (status != OCCT_BRIDGE_OK) {
             return status;
         }
-        status = store_shape(session, flame, &out_torch->flame_shape);
+        status = store_result(session, flame, &out_torch->flame_shape);
         if (status != OCCT_BRIDGE_OK) {
             session->shapes.erase(out_torch->fixture_shape);
             out_torch->fixture_shape = OCCT_BRIDGE_INVALID_SHAPE_ID;

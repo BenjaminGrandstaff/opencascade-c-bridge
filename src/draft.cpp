@@ -139,7 +139,7 @@ occt_bridge_status_t occt_bridge_draft(
         if (status != OCCT_BRIDGE_OK) {
             return status;
         }
-        return store_shape_with_entries(session, result, out_shape, std::move(history));
+        return store_result_with_entries(session, result, out_shape, std::move(history));
     });
 }
 

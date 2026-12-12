@@ -371,6 +371,6 @@ occt_bridge_status_t occt_bridge_create_constrained_loft(
             return fail(session, OCCT_BRIDGE_INVALID_GEOMETRY, error);
         }
         record_history(session, sections, profiles, sew, generated);
-        return store_shape_with_entries(session, solid, out_shape, std::move(profiles.history));
+        return store_result_with_entries(session, solid, out_shape, std::move(profiles.history));
     });
 }

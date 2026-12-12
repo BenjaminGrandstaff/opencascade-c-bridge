@@ -181,7 +181,7 @@ occt_bridge_status_t build_loft(
     if (!analyzer.IsValid()) {
         return fail(session, OCCT_BRIDGE_INVALID_GEOMETRY, "loft produced an invalid BREP");
     }
-    return store_shape(session, shape, out_shape);
+    return store_result(session, shape, out_shape);
 }
 
 }  // namespace
@@ -342,7 +342,7 @@ occt_bridge_status_t create_face_with_holes(occt_bridge_session_t* session, occt
     const TopoDS_Face result = holes.empty() ? outer_face : builder.Face();
     const auto status = validate_holed_face(session, result, holes.size(), outer_area, removed);
     if (status != OCCT_BRIDGE_OK) return status;
-    return store_shape(session, result, out_shape);
+    return store_result(session, result, out_shape);
 }
 }  // namespace
 
@@ -424,7 +424,7 @@ occt_bridge_status_t occt_bridge_create_prism_from_face(
                 entry.deleted = false;
             }
         }
-        return store_shape_with_entries(session, builder.Shape(), out_shape, std::move(history));
+        return store_result_with_entries(session, builder.Shape(), out_shape, std::move(history));
     });
 }
 
@@ -512,7 +512,7 @@ occt_bridge_status_t occt_bridge_create_polygon_prism(
         if (!analyzer.IsValid()) {
             return fail(session, OCCT_BRIDGE_INVALID_GEOMETRY, "polygon prism is not a valid BREP");
         }
-        return store_shape(session, prism.Shape(), out_shape);
+        return store_result(session, prism.Shape(), out_shape);
     });
 }
 
@@ -559,7 +559,7 @@ occt_bridge_status_t occt_bridge_create_polyline_tube(
         if (!analyzer.IsValid()) {
             return fail(session, OCCT_BRIDGE_INVALID_GEOMETRY, "polyline tube is not a valid BREP");
         }
-        return store_shape(session, pipe.Shape(), out_shape);
+        return store_result(session, pipe.Shape(), out_shape);
     });
 }
 

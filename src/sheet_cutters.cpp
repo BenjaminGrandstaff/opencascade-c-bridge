@@ -179,7 +179,7 @@ occt_bridge_status_t create_radial_cutter(occt_bridge_session_t* session,
         status != OCCT_BRIDGE_OK) {
         return status;
     }
-    return store_shape(session, result, out_shape);
+    return store_result(session, result, out_shape);
 }
 
 }  // namespace

@@ -173,7 +173,7 @@ occt_bridge_status_t store_thickened(
     if (status != OCCT_BRIDGE_OK) {
         return status;
     }
-    return store_shape_with_entries(session, solid, out_shape, std::move(history));
+    return store_result_with_entries(session, solid, out_shape, std::move(history));
 }
 
 
@@ -292,7 +292,7 @@ occt_bridge_status_t offset_faces(occt_bridge_session_t* session, occt_bridge_sh
     if (status != OCCT_BRIDGE_OK) {
         return status;
     }
-    return store_shape_with_entries(session, result, out_shape, std::move(history));
+    return store_result_with_entries(session, result, out_shape, std::move(history));
 }
 }  // namespace
 
@@ -323,9 +323,7 @@ occt_bridge_status_t occt_bridge_offset(
         if (!exception.empty() || !builder.IsDone() || builder.Shape().IsNull()) {
             return offset_failure(session, builder.MakeOffset(), "offset", exception, {});
         }
-        // Like hollow, PerformByJoin's face order varies from call to call on
-        // some inputs (OCCT 7.9).
-        return store_checked_ordered_result(session, "offset", builder.Shape(), out_shape, builder, {value});
+        return store_checked_result(session, "offset", builder.Shape(), out_shape, builder, {value});
     });
 }
 
@@ -370,9 +368,7 @@ occt_bridge_status_t occt_bridge_hollow(
         if (!exception.empty() || !builder.IsDone() || builder.Shape().IsNull()) {
             return offset_failure(session, builder.MakeOffset(), "hollow", exception, closing_faces);
         }
-        // MakeThickSolidByJoin's face order varies from call to call on some
-        // inputs (OCCT 7.9); fix it so results and their indices are stable.
-        return store_checked_ordered_result(session, "hollow", builder.Shape(), out_shape, builder, {value});
+        return store_checked_result(session, "hollow", builder.Shape(), out_shape, builder, {value});
     });
 }
 

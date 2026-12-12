@@ -163,14 +163,30 @@ void map_through_reshape(std::vector<TopoDS_Shape>& targets, const opencascade::
 void compose_with_reshape(std::vector<occt_bridge_history_entry>& history, const opencascade::handle<BRepTools_History>& reshape);
 
 /*
- * Rebuilds each shell of `shape` with its faces in a geometric order (centroid,
- * then area, then lowest bounding-box corner), for OCCT operations whose face
- * order varies from call to call. Faces, edges, and vertices are kept; only
- * shells whose order changes, and the containers above them, are new, and
- * `history` targets naming a replaced container are rewritten to name the new
- * one. Returns `shape` itself when its order is already canonical.
+ * Rebuilds each shell of `shape` with its faces in a geometric order (bounding
+ * box, then centroid and area where boxes match), because some OCCT
+ * algorithms return faces in an order that varies from call to call. Faces,
+ * edges, and vertices are kept; only shells whose order changes, and the
+ * containers above them, are new, and `history` targets naming a replaced
+ * container are rewritten to name the new one. Returns `shape` itself when its
+ * order is already canonical, so ordering a stored result again keeps it.
  */
 TopoDS_Shape order_faces(const TopoDS_Shape& shape, std::vector<occt_bridge_history_entry>* history);
+
+/*
+ * Store an operation result that is new topology, in order_faces order. Use
+ * store_shape and store_shape_with_entries only for shapes that must keep
+ * their identity: subshapes, copies, transforms, compounds of existing
+ * shapes, imports, and primitives whose order OCCT already fixes.
+ */
+occt_bridge_status_t
+store_result(occt_bridge_session_t* session, const TopoDS_Shape& shape, occt_bridge_shape_id_t* out_shape);
+
+occt_bridge_status_t store_result_with_entries(
+    occt_bridge_session_t* session,
+    const TopoDS_Shape& shape,
+    occt_bridge_shape_id_t* out_shape,
+    std::vector<occt_bridge_history_entry> entries);
 
 std::string check_status_name(BRepCheck_Status status);
 
@@ -316,7 +332,7 @@ occt_bridge_status_t store_shape_with_history(
     occt_bridge_shape_id_t* out_shape,
     Operation& operation,
     const std::vector<const TopoDS_Shape*>& roots) {
-    return store_shape_with_entries(session, shape, out_shape, collect_history(operation, roots));
+    return store_result_with_entries(session, shape, out_shape, collect_history(operation, roots));
 }
 
 /* OCCT's name for an enumeration value, or "<prefix><value>" if unknown. */
@@ -328,27 +344,10 @@ std::string enum_name(const char* const (&names)[Count], int32_t value, const ch
     return std::string(prefix) + std::to_string(value);
 }
 
-/* Checks, optionally heals, and stores an operation result with history. */
+/* Orders (order_faces), checks, optionally heals, and stores an operation
+ * result with history. */
 template <typename Operation>
 occt_bridge_status_t store_checked_result(
-    occt_bridge_session_t* session,
-    const std::string& name,
-    TopoDS_Shape shape,
-    occt_bridge_shape_id_t* out_shape,
-    Operation& operation,
-    const std::vector<const TopoDS_Shape*>& roots) {
-    std::vector<occt_bridge_history_entry> history = collect_history(operation, roots);
-    const occt_bridge_status_t status = check_result(session, name, shape, &history);
-    if (status != OCCT_BRIDGE_OK) {
-        return status;
-    }
-    return store_shape_with_entries(session, shape, out_shape, std::move(history));
-}
-
-/* store_checked_result for operations whose face order varies between calls:
- * puts the faces in order_faces order first. */
-template <typename Operation>
-occt_bridge_status_t store_checked_ordered_result(
     occt_bridge_session_t* session,
     const std::string& name,
     const TopoDS_Shape& shape,

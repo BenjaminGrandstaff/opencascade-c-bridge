@@ -61,6 +61,6 @@ occt_bridge_status_t occt_bridge_mirror(
             orient_targets(entry.generated, output);
             orient_targets(entry.modified, output);
         }
-        return store_shape_with_entries(session, result, out_shape, std::move(history));
+        return store_result_with_entries(session, result, out_shape, std::move(history));
     });
 }

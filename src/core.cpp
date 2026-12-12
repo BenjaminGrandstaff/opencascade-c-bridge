@@ -201,33 +201,75 @@ void compose_with_reshape(std::vector<occt_bridge_history_entry>& history, const
 
 namespace {
 
-using FaceKey = std::array<long long, 7>;
+long long quantize(double value) {
+    return std::llround(value * 1e6);
+}
 
-/* Centroid, area, and lowest bounding-box corner, each to 1e-6 model units:
- * coarse enough that roundoff from a face's own construction order cannot
- * reorder two faces, fine enough to separate distinct faces. */
-FaceKey face_key(const TopoDS_Shape& face) {
-    const auto quantize = [](double value) { return std::llround(value * 1e6); };
+/* A face's bounding box, to 1e-6 model units: cheap, and distinct for nearly
+ * every pair of faces in a shell. */
+using BoxKey = std::array<long long, 6>;
+
+BoxKey box_key(const TopoDS_Shape& face) {
+    Bnd_Box box;
+    BRepBndLib::Add(face, box, Standard_False);
+    if (box.IsVoid()) {
+        return {};
+    }
+    double xmin = 0.0, ymin = 0.0, zmin = 0.0, xmax = 0.0, ymax = 0.0, zmax = 0.0;
+    box.Get(xmin, ymin, zmin, xmax, ymax, zmax);
+    return {quantize(xmin), quantize(ymin), quantize(zmin), quantize(xmax), quantize(ymax), quantize(zmax)};
+}
+
+/* Centroid and area, to 1e-6: separates faces whose boxes match. Coarse
+ * enough that roundoff from a face's own construction order cannot reorder
+ * two faces. */
+using DetailKey = std::array<long long, 4>;
+
+DetailKey detail_key(const TopoDS_Shape& face) {
     GProp_GProps properties;
     BRepGProp::SurfaceProperties(face, properties);
     const gp_Pnt center = properties.CentreOfMass();
-    Bnd_Box box;
-    BRepBndLib::Add(face, box, Standard_False);
-    double xmin = 0.0, ymin = 0.0, zmin = 0.0, xmax = 0.0, ymax = 0.0, zmax = 0.0;
-    if (!box.IsVoid()) {
-        box.Get(xmin, ymin, zmin, xmax, ymax, zmax);
-    }
-    return {
-        quantize(center.X()),
-        quantize(center.Y()),
-        quantize(center.Z()),
-        quantize(properties.Mass()),
-        quantize(xmin),
-        quantize(ymin),
-        quantize(zmin)};
+    return {quantize(center.X()), quantize(center.Y()), quantize(center.Z()), quantize(properties.Mass())};
 }
 
-/* `shape` with each shell's faces in face_key order; `replaced` maps every
+/* `faces` sorted by bounding box, then centroid and area where boxes match;
+ * faces that match in all of these keep their order. */
+std::vector<TopoDS_Shape> sorted_faces(const std::vector<TopoDS_Shape>& faces) {
+    std::vector<std::pair<BoxKey, TopoDS_Shape>> boxed;
+    boxed.reserve(faces.size());
+    for (const TopoDS_Shape& face : faces) {
+        boxed.emplace_back(face.ShapeType() == TopAbs_FACE ? box_key(face) : BoxKey{}, face);
+    }
+    std::stable_sort(
+        boxed.begin(), boxed.end(), [](const auto& left, const auto& right) { return left.first < right.first; });
+    std::vector<TopoDS_Shape> result;
+    result.reserve(faces.size());
+    for (size_t start = 0; start < boxed.size();) {
+        size_t end = start + 1;
+        while (end < boxed.size() && boxed[end].first == boxed[start].first) {
+            ++end;
+        }
+        if (end - start == 1) {
+            result.push_back(boxed[start].second);
+        } else {
+            std::vector<std::pair<DetailKey, TopoDS_Shape>> detailed;
+            for (size_t index = start; index < end; ++index) {
+                const TopoDS_Shape& face = boxed[index].second;
+                detailed.emplace_back(face.ShapeType() == TopAbs_FACE ? detail_key(face) : DetailKey{}, face);
+            }
+            std::stable_sort(detailed.begin(), detailed.end(), [](const auto& left, const auto& right) {
+                return left.first < right.first;
+            });
+            for (const auto& entry : detailed) {
+                result.push_back(entry.second);
+            }
+        }
+        start = end;
+    }
+    return result;
+}
+
+/* `shape` with each shell's faces in sorted_faces order; `replaced` maps every
  * rebuilt container to its replacement. */
 TopoDS_Shape order_shells(const TopoDS_Shape& shape, TopTools_DataMapOfShapeShape& replaced) {
     const TopAbs_ShapeEnum type = shape.ShapeType();
@@ -241,17 +283,11 @@ TopoDS_Shape order_shells(const TopoDS_Shape& shape, TopTools_DataMapOfShapeShap
     }
     bool changed = false;
     if (type == TopAbs_SHELL) {
-        std::vector<std::pair<FaceKey, TopoDS_Shape>> keyed;
-        keyed.reserve(children.size());
-        for (const TopoDS_Shape& child : children) {
-            keyed.emplace_back(child.ShapeType() == TopAbs_FACE ? face_key(child) : FaceKey{}, child);
-        }
-        std::stable_sort(
-            keyed.begin(), keyed.end(), [](const auto& left, const auto& right) { return left.first < right.first; });
+        std::vector<TopoDS_Shape> sorted = sorted_faces(children);
         for (size_t index = 0; index < children.size(); ++index) {
-            changed |= !keyed[index].second.IsEqual(children[index]);
-            children[index] = keyed[index].second;
+            changed |= !sorted[index].IsEqual(children[index]);
         }
+        children = std::move(sorted);
     } else {
         for (TopoDS_Shape& child : children) {
             TopoDS_Shape ordered = order_shells(child, replaced);
@@ -267,9 +303,15 @@ TopoDS_Shape order_shells(const TopoDS_Shape& shape, TopTools_DataMapOfShapeShap
     result.Orientable(shape.Orientable());
     result.Infinite(shape.Infinite());
     result.Convex(shape.Convex());
+    // Add expresses a child relative to the container's own orientation and
+    // location; the children here already are, so add them through a forward,
+    // unlocated view of the new container (the same TShape).
+    TopoDS_Shape bare = result;
+    bare.Orientation(TopAbs_FORWARD);
+    bare.Location(TopLoc_Location());
     BRep_Builder builder;
     for (const TopoDS_Shape& child : children) {
-        builder.Add(result, child);
+        builder.Add(bare, child);
     }
     replaced.Bind(shape, result);
     return result;
@@ -298,6 +340,20 @@ TopoDS_Shape order_faces(const TopoDS_Shape& shape, std::vector<occt_bridge_hist
         }
     }
     return result;
+}
+
+occt_bridge_status_t
+store_result(occt_bridge_session_t* session, const TopoDS_Shape& shape, occt_bridge_shape_id_t* out_shape) {
+    return store_shape(session, order_faces(shape, nullptr), out_shape);
+}
+
+occt_bridge_status_t store_result_with_entries(
+    occt_bridge_session_t* session,
+    const TopoDS_Shape& shape,
+    occt_bridge_shape_id_t* out_shape,
+    std::vector<occt_bridge_history_entry> entries) {
+    const TopoDS_Shape ordered = order_faces(shape, &entries);
+    return store_shape_with_entries(session, ordered, out_shape, std::move(entries));
 }
 
 std::string check_status_name(BRepCheck_Status status) {

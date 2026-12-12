@@ -172,7 +172,7 @@ occt_bridge_status_t partition_profile(
     if (!BRep_Tool::IsClosed(result) || !ShapeValidator(result).IsValid() || !face.IsDone() || !ShapeValidator(face.Face()).IsValid())
         return fail(session, OCCT_BRIDGE_INVALID_GEOMETRY, "partition did not produce one valid closed planar boundary");
     history[0].modified.push_back(result);
-    return store_shape_with_entries(session, result, out_shape, std::move(history));
+    return store_result_with_entries(session, result, out_shape, std::move(history));
 }
 
 }  // namespace
