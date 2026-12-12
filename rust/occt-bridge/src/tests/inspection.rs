@@ -594,9 +594,9 @@ fn central_inertia_matches_analytic_boxes_after_rotation_and_distant_placement()
                 "{:?}",
                 properties.inertia
             );
-            for column in 0..3 {
+            for (column, value) in properties.inertia[row].iter().enumerate() {
                 if row != column {
-                    assert!(properties.inertia[row][column].abs() < scale.powi(5) * 1e-6);
+                    assert!(value.abs() < scale.powi(5) * 1e-6);
                 }
             }
         }

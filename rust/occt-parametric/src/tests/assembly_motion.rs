@@ -92,10 +92,10 @@ fn assembly_mass_properties_use_materials_current_joints_and_central_tensors() {
             report.total
         );
     }
-    for row in 0..3 {
-        for column in 0..3 {
+    for (row, values) in report.total.inertia_kg_mm2.iter().enumerate() {
+        for (column, value) in values.iter().enumerate() {
             if row != column {
-                assert!(report.total.inertia_kg_mm2[row][column].abs() < 1e-8);
+                assert!(value.abs() < 1e-8);
             }
         }
     }
