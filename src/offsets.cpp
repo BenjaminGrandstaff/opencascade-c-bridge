@@ -325,13 +325,7 @@ occt_bridge_status_t occt_bridge_offset(
         }
         // Like hollow, PerformByJoin's face order varies from call to call on
         // some inputs (OCCT 7.9).
-        return store_checked_ordered_result(
-            session,
-            "offset",
-            builder.Shape(),
-            out_shape,
-            builder,
-            {value});
+        return store_checked_ordered_result(session, "offset", builder.Shape(), out_shape, builder, {value});
     });
 }
 
@@ -378,13 +372,7 @@ occt_bridge_status_t occt_bridge_hollow(
         }
         // MakeThickSolidByJoin's face order varies from call to call on some
         // inputs (OCCT 7.9); fix it so results and their indices are stable.
-        return store_checked_ordered_result(
-            session,
-            "hollow",
-            builder.Shape(),
-            out_shape,
-            builder,
-            {value});
+        return store_checked_ordered_result(session, "hollow", builder.Shape(), out_shape, builder, {value});
     });
 }
 

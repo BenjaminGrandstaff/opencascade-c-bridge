@@ -246,9 +246,8 @@ TopoDS_Shape order_shells(const TopoDS_Shape& shape, TopTools_DataMapOfShapeShap
         for (const TopoDS_Shape& child : children) {
             keyed.emplace_back(child.ShapeType() == TopAbs_FACE ? face_key(child) : FaceKey{}, child);
         }
-        std::stable_sort(keyed.begin(), keyed.end(), [](const auto& left, const auto& right) {
-            return left.first < right.first;
-        });
+        std::stable_sort(
+            keyed.begin(), keyed.end(), [](const auto& left, const auto& right) { return left.first < right.first; });
         for (size_t index = 0; index < children.size(); ++index) {
             changed |= !keyed[index].second.IsEqual(children[index]);
             children[index] = keyed[index].second;
