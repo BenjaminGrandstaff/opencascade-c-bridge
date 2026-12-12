@@ -286,14 +286,21 @@ export function offsetPolyline({ points, closed }, distance, join = 'arc') {
   // an inside corner; dropping them leaves the corner itself.
   const reach = Math.abs(distance) * (1 - 1e-9) - 1e-12;
   const window = 24;
+  // Hot loop (points × window): plain arithmetic and squared distances, no
+  // temporary arrays. A non-positive reach can never be undercut.
+  const reach2 = reach > 0 ? reach * reach : -1;
   const kept = out.filter(([p, at]) => {
+    const [px, py] = p;
     for (let j = at - window; j < at + window; j += 1) {
       if (!closed && (j < 0 || j >= edges)) continue;
       const a = clean[((j % n) + n) % n];
       const b = clean[(((j + 1) % n) + n) % n];
-      const e = sub(b, a);
-      const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * e[0] + (p[1] - a[1]) * e[1]) / (e[0] * e[0] + e[1] * e[1])));
-      if (len(sub(p, [a[0] + t * e[0], a[1] + t * e[1]])) < reach) return false;
+      const ex = b[0] - a[0];
+      const ey = b[1] - a[1];
+      const t = Math.max(0, Math.min(1, ((px - a[0]) * ex + (py - a[1]) * ey) / (ex * ex + ey * ey)));
+      const dx = px - (a[0] + t * ex);
+      const dy = py - (a[1] + t * ey);
+      if (dx * dx + dy * dy < reach2) return false;
     }
     return true;
   }).map(([p]) => p);
