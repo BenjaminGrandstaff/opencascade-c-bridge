@@ -314,6 +314,34 @@ fn discovered_region_references_detect_topology_splits_merges_and_removed_intern
     assert_eq!(session.shape_count().unwrap(), 0);
 }
 
+/// OCCT's hollow returns this body's faces in a different order from call to
+/// call; the bridge puts them in a fixed order, so every rebuild matches.
+#[test]
+fn hollow_face_order_is_the_same_on_every_rebuild() {
+    let request: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../tools/model/stable-sketch-references.request.json"
+    ))
+    .unwrap();
+    let f = ModelDocument::from_json(&request["model"].to_string())
+        .unwrap()
+        .family;
+    let session = Session::new().unwrap();
+    let part = part(&f);
+    let face_order = || {
+        let built = part.regenerate(&session).unwrap();
+        session
+            .subshapes(built.shape("body").unwrap(), ShapeType::Face)
+            .unwrap()
+            .iter()
+            .map(|face| session.center_of_mass(face).unwrap())
+            .collect::<Vec<_>>()
+    };
+    let first = face_order();
+    for _ in 0..5 {
+        assert_eq!(face_order(), first);
+    }
+}
+
 #[test]
 fn named_sketch_references_drive_attached_boss_and_hollow_through_fusion_and_reject_bad_edits() {
     let request: serde_json::Value = serde_json::from_str(include_str!(

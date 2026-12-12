@@ -374,7 +374,9 @@ occt_bridge_status_t occt_bridge_hollow(
         if (!exception.empty() || !builder.IsDone() || builder.Shape().IsNull()) {
             return offset_failure(session, builder.MakeOffset(), "hollow", exception, closing_faces);
         }
-        return store_checked_result(
+        // MakeThickSolidByJoin's face order varies from call to call on some
+        // inputs (OCCT 7.9); fix it so results and their indices are stable.
+        return store_checked_ordered_result(
             session,
             "hollow",
             builder.Shape(),

@@ -6,7 +6,13 @@
 
 #include "bridge_internal.hpp"
 
+#include <BRepBndLib.hxx>
 #include <BRepGProp.hxx>
+#include <BRep_Builder.hxx>
+#include <Bnd_Box.hxx>
+#include <GProp_GProps.hxx>
+#include <TopTools_DataMapOfShapeShape.hxx>
+#include <TopoDS_Iterator.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 
@@ -20,6 +26,7 @@
 #include <TopoDS.hxx>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace occt_bridge_internal {
@@ -190,6 +197,108 @@ void compose_with_reshape(std::vector<occt_bridge_history_entry>& history, const
             entry.modified.clear();
         }
     }
+}
+
+namespace {
+
+using FaceKey = std::array<long long, 7>;
+
+/* Centroid, area, and lowest bounding-box corner, each to 1e-6 model units:
+ * coarse enough that roundoff from a face's own construction order cannot
+ * reorder two faces, fine enough to separate distinct faces. */
+FaceKey face_key(const TopoDS_Shape& face) {
+    const auto quantize = [](double value) { return std::llround(value * 1e6); };
+    GProp_GProps properties;
+    BRepGProp::SurfaceProperties(face, properties);
+    const gp_Pnt center = properties.CentreOfMass();
+    Bnd_Box box;
+    BRepBndLib::Add(face, box, Standard_False);
+    double xmin = 0.0, ymin = 0.0, zmin = 0.0, xmax = 0.0, ymax = 0.0, zmax = 0.0;
+    if (!box.IsVoid()) {
+        box.Get(xmin, ymin, zmin, xmax, ymax, zmax);
+    }
+    return {
+        quantize(center.X()),
+        quantize(center.Y()),
+        quantize(center.Z()),
+        quantize(properties.Mass()),
+        quantize(xmin),
+        quantize(ymin),
+        quantize(zmin)};
+}
+
+/* `shape` with each shell's faces in face_key order; `replaced` maps every
+ * rebuilt container to its replacement. */
+TopoDS_Shape order_shells(const TopoDS_Shape& shape, TopTools_DataMapOfShapeShape& replaced) {
+    const TopAbs_ShapeEnum type = shape.ShapeType();
+    if (type != TopAbs_COMPOUND && type != TopAbs_COMPSOLID && type != TopAbs_SOLID && type != TopAbs_SHELL) {
+        return shape;
+    }
+    // Children as stored, relative to `shape`'s own location and orientation.
+    std::vector<TopoDS_Shape> children;
+    for (TopoDS_Iterator iterator(shape, Standard_False, Standard_False); iterator.More(); iterator.Next()) {
+        children.push_back(iterator.Value());
+    }
+    bool changed = false;
+    if (type == TopAbs_SHELL) {
+        std::vector<std::pair<FaceKey, TopoDS_Shape>> keyed;
+        keyed.reserve(children.size());
+        for (const TopoDS_Shape& child : children) {
+            keyed.emplace_back(child.ShapeType() == TopAbs_FACE ? face_key(child) : FaceKey{}, child);
+        }
+        std::stable_sort(keyed.begin(), keyed.end(), [](const auto& left, const auto& right) {
+            return left.first < right.first;
+        });
+        for (size_t index = 0; index < children.size(); ++index) {
+            changed |= !keyed[index].second.IsEqual(children[index]);
+            children[index] = keyed[index].second;
+        }
+    } else {
+        for (TopoDS_Shape& child : children) {
+            TopoDS_Shape ordered = order_shells(child, replaced);
+            changed |= !ordered.IsEqual(child);
+            child = ordered;
+        }
+    }
+    if (!changed) {
+        return shape;
+    }
+    TopoDS_Shape result = shape.EmptyCopied();
+    result.Closed(shape.Closed());
+    result.Orientable(shape.Orientable());
+    result.Infinite(shape.Infinite());
+    result.Convex(shape.Convex());
+    BRep_Builder builder;
+    for (const TopoDS_Shape& child : children) {
+        builder.Add(result, child);
+    }
+    replaced.Bind(shape, result);
+    return result;
+}
+
+void map_replaced(std::vector<TopoDS_Shape>& targets, const TopTools_DataMapOfShapeShape& replaced) {
+    for (TopoDS_Shape& target : targets) {
+        if (const TopoDS_Shape* replacement = replaced.Seek(target)) {
+            target = replacement->Oriented(target.Orientation());
+        }
+    }
+}
+
+}  // namespace
+
+TopoDS_Shape order_faces(const TopoDS_Shape& shape, std::vector<occt_bridge_history_entry>* history) {
+    if (shape.IsNull()) {
+        return shape;
+    }
+    TopTools_DataMapOfShapeShape replaced;
+    TopoDS_Shape result = order_shells(shape, replaced);
+    if (history != nullptr && !replaced.IsEmpty()) {
+        for (occt_bridge_history_entry& entry : *history) {
+            map_replaced(entry.generated, replaced);
+            map_replaced(entry.modified, replaced);
+        }
+    }
+    return result;
 }
 
 std::string check_status_name(BRepCheck_Status status) {
