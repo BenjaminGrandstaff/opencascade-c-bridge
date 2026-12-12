@@ -536,3 +536,192 @@ pub(super) fn fill<'a>(
     }
     group(session, &copies)
 }
+
+impl ExecuteOperation for CircularPatternOperation {
+    fn execute<'session>(
+        &self,
+        execution: &Execution<'_, 'session>,
+    ) -> Result<Shape<'session>, ModelError> {
+        let CircularPatternOperation {
+            input,
+            origin,
+            axis,
+            count,
+            angle_step_radians,
+            skip,
+        } = self;
+        let Execution {
+            session,
+            definitions,
+            parameters,
+            shapes,
+            ..
+        } = *execution;
+        circular(
+            session,
+            shape(shapes, input)?,
+            vector(origin, parameters, Dimension::Length)?,
+            vector(axis, parameters, Dimension::Scalar)?,
+            scalar(count, parameters, Dimension::Scalar)?,
+            scalar(angle_step_radians, parameters, Dimension::Scalar)?,
+            skip,
+            is_group(input, definitions),
+        )
+    }
+}
+
+impl ExecuteOperation for LinearPatternOperation {
+    fn execute<'session>(
+        &self,
+        execution: &Execution<'_, 'session>,
+    ) -> Result<Shape<'session>, ModelError> {
+        let LinearPatternOperation {
+            input,
+            step,
+            count,
+            skip,
+        } = self;
+        let Execution {
+            session,
+            definitions,
+            parameters,
+            shapes,
+            ..
+        } = *execution;
+        linear(
+            session,
+            shape(shapes, input)?,
+            vector(step, parameters, Dimension::Length)?,
+            scalar(count, parameters, Dimension::Scalar)?,
+            skip,
+            is_group(input, definitions),
+        )
+    }
+}
+
+impl ExecuteOperation for CurvePatternOperation {
+    fn execute<'session>(
+        &self,
+        execution: &Execution<'_, 'session>,
+    ) -> Result<Shape<'session>, ModelError> {
+        let CurvePatternOperation {
+            input,
+            path,
+            count,
+            orientation,
+            skip,
+        } = self;
+        let Execution {
+            session,
+            definitions,
+            parameters,
+            shapes,
+            ..
+        } = *execution;
+        curve(
+            session,
+            shape(shapes, input)?,
+            shape(shapes, path)?,
+            scalar(count, parameters, Dimension::Scalar)?,
+            *orientation,
+            skip,
+            is_group(input, definitions),
+        )
+    }
+}
+
+impl ExecuteOperation for FillPatternOperation {
+    fn execute<'session>(
+        &self,
+        execution: &Execution<'_, 'session>,
+    ) -> Result<Shape<'session>, ModelError> {
+        let FillPatternOperation {
+            input,
+            region,
+            face,
+            anchor,
+            direction,
+            spacing,
+            row_spacing,
+            layout,
+            margin,
+        } = self;
+        let Execution {
+            session,
+            definitions,
+            parameters,
+            shapes,
+            ..
+        } = *execution;
+        let region_shape = shape(shapes, region)?;
+        let selected = match face {
+            Some(selector) => {
+                let mut faces = resolve_face_selector(
+                    session,
+                    region_shape,
+                    selector,
+                    parameters,
+                    shapes,
+                    definitions,
+                )?;
+                if faces.len() != 1 {
+                    return Err(ModelError::new(format!(
+                        "fill pattern face selector must pick one face; it picked {}",
+                        faces.len()
+                    )));
+                }
+                faces.remove(0)
+            }
+            None => {
+                let mut faces = session.subshapes(region_shape, ShapeType::Face)?;
+                if faces.len() != 1 {
+                    return Err(ModelError::new(format!(
+                        "fill pattern region has {} faces; select one with face",
+                        faces.len()
+                    )));
+                }
+                faces.remove(0)
+            }
+        };
+        fill(
+            session,
+            shape(shapes, input)?,
+            &selected,
+            Fill {
+                anchor: vector(anchor, parameters, Dimension::Length)?,
+                direction: vector(direction, parameters, Dimension::Scalar)?,
+                spacing: scalar(spacing, parameters, Dimension::Length)?,
+                row_spacing: scalar(row_spacing, parameters, Dimension::Length)?,
+                layout: *layout,
+                margin: scalar(margin, parameters, Dimension::Length)?,
+            },
+            is_group(input, definitions),
+        )
+    }
+}
+
+impl ExecuteOperation for TablePatternOperation {
+    fn execute<'session>(
+        &self,
+        execution: &Execution<'_, 'session>,
+    ) -> Result<Shape<'session>, ModelError> {
+        let TablePatternOperation { input, offsets } = self;
+        let Execution {
+            session,
+            definitions,
+            parameters,
+            shapes,
+            ..
+        } = *execution;
+        let offsets = offsets
+            .iter()
+            .map(|offset| vector(offset, parameters, Dimension::Length))
+            .collect::<Result<Vec<_>, _>>()?;
+        table(
+            session,
+            shape(shapes, input)?,
+            &offsets,
+            is_group(input, definitions),
+        )
+    }
+}

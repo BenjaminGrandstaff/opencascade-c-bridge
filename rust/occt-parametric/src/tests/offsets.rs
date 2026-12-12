@@ -101,11 +101,11 @@ fn offsets_reject_wrong_units_zero_distance_and_nonpositive_tolerance_without_le
         ),
     ] {
         let mut document = document();
-        if let FeatureOperation::Offset {
+        if let FeatureOperation::Offset(OffsetOperation {
             distance: d,
             tolerance: t,
             ..
-        } = &mut document.family.features[1].operation
+        }) = &mut document.family.features[1].operation
         {
             *d = ScalarExpr::Literal(distance);
             *t = ScalarExpr::Literal(tolerance);

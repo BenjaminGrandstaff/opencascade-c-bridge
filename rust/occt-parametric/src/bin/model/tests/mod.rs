@@ -60,28 +60,28 @@ fn fixture() -> ModelDocument {
     family.features = vec![
         FeatureDefinition {
             id: "base".into(),
-            operation: FeatureOperation::Box {
+            operation: FeatureOperation::Box(BoxOperation {
                 origin: point(0.0, 0.0, 0.0),
                 size: size(60.0, 30.0),
-            },
+            }),
         },
         FeatureDefinition {
             id: "upright".into(),
-            operation: FeatureOperation::Box {
+            operation: FeatureOperation::Box(BoxOperation {
                 origin: point(0.0, 0.0, 0.0),
                 size: VectorExpr::Components {
                     x: mm(60.0),
                     y: ScalarExpr::Parameter("thickness".into()),
                     z: mm(25.0),
                 },
-            },
+            }),
         },
         FeatureDefinition {
             id: "blank".into(),
-            operation: FeatureOperation::Fuse {
+            operation: FeatureOperation::Fuse(FuseOperation {
                 left: "base".into(),
                 right: "upright".into(),
-            },
+            }),
         },
     ];
     for (id, input, x) in [
@@ -97,7 +97,7 @@ fn fixture() -> ModelDocument {
     ] {
         family.features.push(FeatureDefinition {
             id: id.into(),
-            operation: FeatureOperation::Hole {
+            operation: FeatureOperation::Hole(HoleOperation {
                 bottom: HoleBottom::Flat,
                 input: input.into(),
                 position: VectorExpr::Components {
@@ -110,7 +110,7 @@ fn fixture() -> ModelDocument {
                 extent: HoleExtent::ThroughAll,
                 finish: HoleFinish::Plain,
                 thread: None,
-            },
+            }),
         });
     }
     for (id, rule) in [

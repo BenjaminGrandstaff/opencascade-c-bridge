@@ -500,7 +500,7 @@ fn datum_planes_are_added_by_guarded_edits_and_reach_the_view_in_model_space() {
     // A plane whose face is gone fails with the reason, and so does a
     // sketch on it.
     let mut broken = saved.clone();
-    let FeatureOperation::SketchFace { sketch } = &mut broken
+    let FeatureOperation::SketchFace(SketchFaceOperation { sketch }) = &mut broken
         .family
         .features
         .iter_mut()

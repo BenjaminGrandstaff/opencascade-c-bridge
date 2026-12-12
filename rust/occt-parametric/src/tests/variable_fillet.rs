@@ -28,14 +28,14 @@ pub(super) fn definition() -> FamilyDefinition {
     definition.features = vec![
         FeatureDefinition {
             id: "placed".into(),
-            operation: FeatureOperation::Translate {
+            operation: FeatureOperation::Translate(TranslateOperation {
                 input: "blend".into(),
                 offset: point(20.0, 0.0, 0.0),
-            },
+            }),
         },
         FeatureDefinition {
             id: "blend".into(),
-            operation: FeatureOperation::VariableFillet {
+            operation: FeatureOperation::VariableFillet(VariableFilletOperation {
                 input: "body".into(),
                 edges: vec![EdgeSelector::NearestCenter {
                     target: VectorExpr::Parameter("target".into()),
@@ -48,21 +48,21 @@ pub(super) fn definition() -> FamilyDefinition {
                 end_radius: ScalarExpr::Parameter("end".into()),
                 stations: Vec::new(),
                 spine_direction: FilletSpineDirection::Kernel,
-            },
+            }),
         },
         FeatureDefinition {
             id: "body".into(),
-            operation: FeatureOperation::Box {
+            operation: FeatureOperation::Box(BoxOperation {
                 origin: point(0.0, 0.0, 0.0),
                 size: point(10.0, 10.0, 10.0),
-            },
+            }),
         },
         FeatureDefinition {
             id: "spare".into(),
-            operation: FeatureOperation::Box {
+            operation: FeatureOperation::Box(BoxOperation {
                 origin: point(30.0, 0.0, 0.0),
                 size: point(1.0, 1.0, 1.0),
-            },
+            }),
         },
     ];
     definition
@@ -205,13 +205,13 @@ fn variable_fillet_invalid_units_selections_and_references_release_handles() {
     let session = Session::new().unwrap();
     for case in 0..6 {
         let mut definition = definition();
-        let FeatureOperation::VariableFillet {
+        let FeatureOperation::VariableFillet(VariableFilletOperation {
             input,
             edges,
             start_radius,
             end_radius,
             ..
-        } = &mut definition.features[1].operation
+        }) = &mut definition.features[1].operation
         else {
             unreachable!()
         };
@@ -246,14 +246,14 @@ fn variable_fillet_schema_round_trip_and_older_fillets_keep_their_operations() {
     drop(generated);
     assert_eq!(session.shape_count().unwrap(), 0);
     let mut old = document.clone();
-    old.family.features[1].operation = FeatureOperation::Fillet {
+    old.family.features[1].operation = FeatureOperation::Fillet(FilletOperation {
         input: "body".into(),
         edges: vec![EdgeSelector::NearestCenter {
             target: point(0.0, 0.0, 5.0),
             maximum_distance: ScalarExpr::Literal(Quantity::length(1e-6, LengthUnit::Millimeter)),
         }],
         radius: ScalarExpr::Parameter("start".into()),
-    };
+    });
     let json = serde_json::to_value(&old).unwrap();
     for version in 1..CURRENT_SCHEMA_VERSION {
         let mut json = json.clone();
@@ -286,11 +286,11 @@ fn station_definition() -> FamilyDefinition {
         minimum: None,
         maximum: None,
     });
-    if let FeatureOperation::VariableFillet {
+    if let FeatureOperation::VariableFillet(VariableFilletOperation {
         stations,
         spine_direction,
         ..
-    } = &mut definition.features[1].operation
+    }) = &mut definition.features[1].operation
     {
         stations.push(FilletRadiusStation {
             position: ScalarExpr::Parameter("position".into()),
@@ -393,11 +393,11 @@ fn station_fillet_bad_samples_and_ambiguous_spine_preserve_accepted_results() {
     drop(managed);
     for case in 0..3 {
         let mut invalid = definition.clone();
-        if let FeatureOperation::VariableFillet {
+        if let FeatureOperation::VariableFillet(VariableFilletOperation {
             stations,
             spine_direction,
             ..
-        } = &mut invalid.features[1].operation
+        }) = &mut invalid.features[1].operation
         {
             match case {
                 0 => {

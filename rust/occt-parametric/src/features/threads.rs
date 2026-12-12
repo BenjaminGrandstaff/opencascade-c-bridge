@@ -262,3 +262,58 @@ fn runout_spiral<'a>(
         false,
     )?)
 }
+
+impl ExecuteOperation for ThreadOperation {
+    fn execute<'session>(
+        &self,
+        execution: &Execution<'_, 'session>,
+    ) -> Result<Shape<'session>, ModelError> {
+        let ThreadOperation {
+            input,
+            origin,
+            axis,
+            major_diameter,
+            pitch,
+            length,
+            internal,
+            left_handed,
+            runout,
+            unified,
+        } = self;
+        let Execution {
+            session,
+            parameters,
+            shapes,
+            ..
+        } = *execution;
+        let major_diameter = scalar(major_diameter, parameters, Dimension::Length)?;
+        let pitch = scalar(pitch, parameters, Dimension::Length)?;
+        if let Some(unified) = unified {
+            let standard = unified.thread(major_diameter, pitch, *internal)?;
+            let engagement = unified
+                .length_of_engagement
+                .as_ref()
+                .map(|e| scalar(e, parameters, Dimension::Length))
+                .transpose()?;
+            unified.check_strength(&standard, engagement)?;
+        }
+        execute_thread(
+            session,
+            shape(shapes, input)?,
+            ThreadGeometry {
+                origin: vector(origin, parameters, Dimension::Length)?,
+                axis: vector(axis, parameters, Dimension::Scalar)?,
+                major_diameter,
+                pitch,
+                length: scalar(length, parameters, Dimension::Length)?,
+                internal: *internal,
+                left_handed: *left_handed,
+                runout: runout
+                    .as_ref()
+                    .map(|r| scalar(r, parameters, Dimension::Length))
+                    .transpose()?
+                    .unwrap_or(0.0),
+            },
+        )
+    }
+}

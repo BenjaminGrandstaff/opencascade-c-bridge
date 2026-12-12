@@ -448,10 +448,10 @@ fn opposite_rotating_bodies_collide_between_clear_endpoints() {
 #[test]
 fn thin_rotating_plate_stack_rejects_false_dense_candidates_and_preserves_graph() {
     let mut definition = definition();
-    definition.features[0].operation = FeatureOperation::Box {
+    definition.features[0].operation = FeatureOperation::Box(BoxOperation {
         origin: VectorExpr::Literal(vector(0.0, 0.0, 0.0)),
         size: VectorExpr::Literal(vector(100.0, 100.0, 1.0)),
-    };
+    });
     let mut graph = InstanceGraph::new(&definition);
     graph.add_base("source", HashMap::new(), "test").unwrap();
     let mut joints = vec![];

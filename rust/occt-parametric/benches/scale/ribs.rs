@@ -34,14 +34,14 @@ fn rib_case(centered: bool, mode: RibCase) -> Outcome {
     });
     definition.features.push(FeatureDefinition {
         id: "body".into(),
-        operation: FeatureOperation::Box {
+        operation: FeatureOperation::Box(BoxOperation {
             origin: point(0.0, 0.0, 0.0),
             size: point(10.0, 10.0, 1.0),
-        },
+        }),
     });
     definition.features.push(FeatureDefinition {
         id: "profile".into(),
-        operation: FeatureOperation::SketchWire {
+        operation: FeatureOperation::SketchWire(SketchWireOperation {
             sketch: Box::new(SketchDefinition {
                 measurements: Vec::new(),
                 shapes: Vec::new(),
@@ -105,20 +105,23 @@ fn rib_case(centered: bool, mode: RibCase) -> Outcome {
                 patterns: Vec::new(),
                 constraints: Vec::new(),
             }),
-        },
+        }),
     });
     if open {
-        let FeatureOperation::SketchWire { sketch } = &definition.features[1].operation else {
+        let FeatureOperation::SketchWire(SketchWireOperation { sketch }) =
+            &definition.features[1].operation
+        else {
             unreachable!()
         };
         let mut sketch = sketch.clone();
         sketch.lines.truncate(1);
-        definition.features[1].operation = FeatureOperation::SketchOpenWire { sketch };
+        definition.features[1].operation =
+            FeatureOperation::SketchOpenWire(SketchOpenWireOperation { sketch });
     }
     for index in 0..COUNT {
         definition.features.push(FeatureDefinition {
             id: format!("rib{index}"),
-            operation: FeatureOperation::Rib {
+            operation: FeatureOperation::Rib(RibOperation {
                 input: "body".into(),
                 profile: "profile".into(),
                 thickness: ScalarExpr::Parameter("thickness".into()),
@@ -140,7 +143,7 @@ fn rib_case(centered: bool, mode: RibCase) -> Outcome {
                 } else {
                     occt_parametric::RibThicknessMode::OneSided
                 },
-            },
+            }),
         });
     }
     timed(

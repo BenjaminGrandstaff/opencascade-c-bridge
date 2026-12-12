@@ -74,13 +74,13 @@ pub(crate) fn profile_sweep_case(revolve: bool) -> Outcome {
     }
     definition.features.push(FeatureDefinition {
         id: "profile".into(),
-        operation: FeatureOperation::SketchWire {
+        operation: FeatureOperation::SketchWire(SketchWireOperation {
             sketch: Box::new(sketch),
-        },
+        }),
     });
     for index in 0..COUNT {
         let operation = if revolve {
-            FeatureOperation::Revolve {
+            FeatureOperation::Revolve(RevolveOperation {
                 extent: RevolveExtent::Angle,
                 input: "profile".into(),
                 origin: VectorExpr::Literal(VectorQuantity::lengths(
@@ -91,9 +91,9 @@ pub(crate) fn profile_sweep_case(revolve: bool) -> Outcome {
                 )),
                 axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
                 angle_radians: ScalarExpr::Parameter("angle".into()),
-            }
+            })
         } else {
-            FeatureOperation::Extrude {
+            FeatureOperation::Extrude(ExtrudeOperation {
                 extent: ExtrudeExtent::Distance,
                 input: "profile".into(),
                 direction: VectorExpr::Components {
@@ -101,7 +101,7 @@ pub(crate) fn profile_sweep_case(revolve: bool) -> Outcome {
                     y: value(0.0),
                     z: ScalarExpr::Parameter("height".into()),
                 },
-            }
+            })
         };
         definition.features.push(FeatureDefinition {
             id: format!("solid{index}"),
@@ -235,9 +235,9 @@ pub(crate) fn datum_sketch_wire_case() -> Outcome {
         sketch.datum_plane = Some(datum);
         definition.features.push(FeatureDefinition {
             id: format!("wire{index}"),
-            operation: FeatureOperation::SketchWire {
+            operation: FeatureOperation::SketchWire(SketchWireOperation {
                 sketch: Box::new(sketch.clone()),
-            },
+            }),
         });
     }
     timed(
@@ -643,15 +643,15 @@ pub(crate) fn spline_sketch_case() -> Outcome {
                     [
                         FeatureDefinition {
                             id: format!("slot-{index}"),
-                            operation: FeatureOperation::SketchFace {
+                            operation: FeatureOperation::SketchFace(SketchFaceOperation {
                                 sketch: Box::new(spline_slot(ScalarExpr::Parameter(
                                     "crown".into(),
                                 ))),
-                            },
+                            }),
                         },
                         FeatureDefinition {
                             id: format!("bar-{index}"),
-                            operation: FeatureOperation::Extrude {
+                            operation: FeatureOperation::Extrude(ExtrudeOperation {
                                 extent: ExtrudeExtent::Distance,
                                 input: format!("slot-{index}"),
                                 direction: VectorExpr::Literal(VectorQuantity::lengths(
@@ -660,7 +660,7 @@ pub(crate) fn spline_sketch_case() -> Outcome {
                                     5.0,
                                     LengthUnit::Millimeter,
                                 )),
-                            },
+                            }),
                         },
                     ]
                 })
@@ -749,9 +749,9 @@ pub(crate) fn large_spline_case() -> Outcome {
             definition.requirements.clear();
             definition.features = vec![FeatureDefinition {
                 id: "ring".into(),
-                operation: FeatureOperation::SketchFace {
+                operation: FeatureOperation::SketchFace(SketchFaceOperation {
                     sketch: Box::new(sketch),
-                },
+                }),
             }];
             let part = PartInstance {
                 id: "part".into(),

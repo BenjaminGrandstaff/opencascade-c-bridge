@@ -15,7 +15,7 @@ fn part(f: &FamilyDefinition) -> PartInstance<'_> {
     }
 }
 fn profile(f: &mut FamilyDefinition) -> &mut SketchDefinition {
-    let FeatureOperation::SketchFace { sketch } = &mut f
+    let FeatureOperation::SketchFace(SketchFaceOperation { sketch }) = &mut f
         .features
         .iter_mut()
         .find(|f| f.id == "profile")
@@ -66,13 +66,13 @@ fn fixture(source: FeatureOperation, sketch: SketchDefinition, open: bool) -> Fa
         FeatureDefinition {
             id: "projected".into(),
             operation: if open {
-                FeatureOperation::SketchOpenWire {
+                FeatureOperation::SketchOpenWire(SketchOpenWireOperation {
                     sketch: Box::new(sketch),
-                }
+                })
             } else {
-                FeatureOperation::SketchFace {
+                FeatureOperation::SketchFace(SketchFaceOperation {
                     sketch: Box::new(sketch),
-                }
+                })
             },
         },
     ];
@@ -133,7 +133,9 @@ fn projected_reference_moves_the_pocket_without_copying_source_depth_into_sketch
     let solved = runtime.solve(&p.resolved_parameters().unwrap()).unwrap();
     assert!(solved.solved);
     assert_eq!(solved.free_degrees, 0);
-    let FeatureOperation::SketchFace { sketch: source } = &d.family.features[1].operation else {
+    let FeatureOperation::SketchFace(SketchFaceOperation { sketch: source }) =
+        &d.family.features[1].operation
+    else {
         panic!()
     };
     let parameters = p.resolved_parameters().unwrap();
@@ -162,12 +164,12 @@ fn projected_reference_moves_the_pocket_without_copying_source_depth_into_sketch
 
 #[test]
 fn linked_closed_circle_and_tilted_ellipse_preserve_native_projected_area() {
-    let source = FeatureOperation::Cylinder {
+    let source = FeatureOperation::Cylinder(CylinderOperation {
         origin: vector(0., 0., 0., Dimension::Length),
         axis: vector(0., 0., 1., Dimension::Scalar),
         radius: mm(5.),
         height: mm(10.),
-    };
+    });
     let mut s = blank();
     s.projections.push(projection(
         SketchProjectionKind::Circle,
@@ -187,9 +189,9 @@ fn linked_closed_circle_and_tilted_ellipse_preserve_native_projected_area() {
     );
     s.projections[0].kind = SketchProjectionKind::Ellipse;
     s.y_axis = vector(0., 0.5, 3.0_f64.sqrt() * 0.5, Dimension::Scalar);
-    f.features[1].operation = FeatureOperation::SketchFace {
+    f.features[1].operation = FeatureOperation::SketchFace(SketchFaceOperation {
         sketch: Box::new(s.clone()),
-    };
+    });
     let tilted = part(&f).regenerate(&session).unwrap();
     assert!(
         (session
@@ -206,12 +208,13 @@ fn linked_closed_circle_and_tilted_ellipse_preserve_native_projected_area() {
     );
     let count = session.shape_count().unwrap();
     s.projections[0].kind = SketchProjectionKind::Circle;
-    f.features[1].operation = FeatureOperation::SketchFace {
+    f.features[1].operation = FeatureOperation::SketchFace(SketchFaceOperation {
         sketch: Box::new(s),
-    };
+    });
     assert!(part(&f).regenerate_incremental(&session, &tilted).is_err());
     assert_eq!(session.shape_count().unwrap(), count);
-    let FeatureOperation::SketchFace { sketch } = &mut f.features[1].operation else {
+    let FeatureOperation::SketchFace(SketchFaceOperation { sketch }) = &mut f.features[1].operation
+    else {
         panic!()
     };
     sketch.projections[0].kind = SketchProjectionKind::Ellipse;
@@ -248,9 +251,9 @@ fn projected_arcs_and_named_line_endpoints_can_form_native_profiles() {
     s.profile = vec!["edge".into()];
     s.y_axis = vector(0., -1., 0., Dimension::Scalar);
     let f = fixture(
-        FeatureOperation::SketchOpenWire {
+        FeatureOperation::SketchOpenWire(SketchOpenWireOperation {
             sketch: Box::new(source),
-        },
+        }),
         s,
         true,
     );
@@ -307,9 +310,9 @@ fn projected_arcs_and_named_line_endpoints_can_form_native_profiles() {
         "left".into(),
     ];
     let f = fixture(
-        FeatureOperation::SketchOpenWire {
+        FeatureOperation::SketchOpenWire(SketchOpenWireOperation {
             sketch: Box::new(source),
-        },
+        }),
         s,
         false,
     );
@@ -362,9 +365,9 @@ fn ambiguous_collapsed_and_invalid_projection_definitions_fail_without_handle_gr
     ));
     s.profile = vec!["edge".into()];
     let f = fixture(
-        FeatureOperation::SketchOpenWire {
+        FeatureOperation::SketchOpenWire(SketchOpenWireOperation {
             sketch: Box::new(source),
-        },
+        }),
         s,
         true,
     );
@@ -405,17 +408,17 @@ fn named_persistent_projection_tracks_placed_edges_and_reference_edits_reject_co
         1,
         FeatureDefinition {
             id: "placed".into(),
-            operation: FeatureOperation::Translate {
+            operation: FeatureOperation::Translate(TranslateOperation {
                 input: "block".into(),
                 offset: vector(100., 0., 0., Dimension::Length),
-            },
+            }),
         },
     );
     let s = profile(&mut d.family);
     s.face_support.as_mut().unwrap().input = "placed".into();
     s.projections[0].input = "placed".into();
     s.projections[0].edge = EdgeSelector::Named("front-reference".into());
-    if let FeatureOperation::Cut { object, .. } =
+    if let FeatureOperation::Cut(CutOperation { object, .. }) =
         &mut d.family.features.last_mut().unwrap().operation
     {
         *object = "placed".into();
@@ -457,12 +460,12 @@ fn named_persistent_projection_tracks_placed_edges_and_reference_edits_reject_co
 fn near_circular_conics_keep_their_actual_projected_type_at_large_scale() {
     let radius = 1e6;
     let angle = 3e-5_f64;
-    let source = FeatureOperation::Cylinder {
+    let source = FeatureOperation::Cylinder(CylinderOperation {
         origin: vector(0., 0., 0., Dimension::Length),
         axis: vector(0., 0., 1., Dimension::Scalar),
         radius: mm(radius),
         height: mm(10.),
-    };
+    });
     let mut s = blank();
     s.y_axis = vector(0., angle.cos(), angle.sin(), Dimension::Scalar);
     s.projections.push(projection(
@@ -476,9 +479,9 @@ fn near_circular_conics_keep_their_actual_projected_type_at_large_scale() {
     assert!(error.message.contains("declared analytic kind"));
     assert_eq!(session.shape_count().unwrap(), 0);
     s.projections[0].kind = SketchProjectionKind::Ellipse;
-    f.features[1].operation = FeatureOperation::SketchFace {
+    f.features[1].operation = FeatureOperation::SketchFace(SketchFaceOperation {
         sketch: Box::new(s),
-    };
+    });
     let ellipse = part(&f).regenerate(&session).unwrap();
     assert!(
         (session
@@ -610,13 +613,13 @@ fn exact_spline_projection_imports_closed_ellipses_and_trimmed_elliptic_arcs() {
         }
         let f = fixture(
             if trimmed {
-                FeatureOperation::SketchOpenWire {
+                FeatureOperation::SketchOpenWire(SketchOpenWireOperation {
                     sketch: Box::new(source),
-                }
+                })
             } else {
-                FeatureOperation::SketchWire {
+                FeatureOperation::SketchWire(SketchWireOperation {
                     sketch: Box::new(source),
-                }
+                })
             },
             target,
             false,
@@ -643,10 +646,10 @@ fn spline_projection_respects_locations_rejects_collapses_and_keeps_prior_build(
         1,
         FeatureDefinition {
             id: "source".into(),
-            operation: FeatureOperation::Translate {
+            operation: FeatureOperation::Translate(TranslateOperation {
                 input: "unplaced".into(),
                 offset: vector(7., 8., 9., Dimension::Length),
-            },
+            }),
         },
     );
     let session = Session::new().unwrap();
@@ -661,7 +664,9 @@ fn spline_projection_respects_locations_rejects_collapses_and_keeps_prior_build(
     let p = solved.points["reference:start"];
     assert!((p.x - 7.).abs() < 1e-7 && (p.y - (8. * 3f64.sqrt() / 2. + 2.5)).abs() < 1e-7);
     let count = session.shape_count().unwrap();
-    let FeatureOperation::SketchFace { sketch } = &mut doc.family.features[2].operation else {
+    let FeatureOperation::SketchFace(SketchFaceOperation { sketch }) =
+        &mut doc.family.features[2].operation
+    else {
         panic!()
     };
     sketch.points.push(point("reference:pole:1", 0., 0.));
@@ -695,9 +700,9 @@ fn spline_projection_respects_locations_rejects_collapses_and_keeps_prior_build(
     )];
     target.profile = vec!["edge".into()];
     let f = fixture(
-        FeatureOperation::SketchOpenWire {
+        FeatureOperation::SketchOpenWire(SketchOpenWireOperation {
             sketch: Box::new(source),
-        },
+        }),
         target,
         true,
     );
@@ -729,7 +734,9 @@ fn projected_periodic_and_nonclamped_splines_preserve_native_active_domains() {
         let expected = session
             .surface_area(original.shape("profile").unwrap())
             .unwrap();
-        let FeatureOperation::SketchFace { sketch } = &doc.family.features[0].operation else {
+        let FeatureOperation::SketchFace(SketchFaceOperation { sketch }) =
+            &doc.family.features[0].operation
+        else {
             panic!()
         };
         let mut source = sketch.as_ref().clone();
@@ -758,20 +765,20 @@ fn projected_periodic_and_nonclamped_splines_preserve_native_active_domains() {
             FeatureDefinition {
                 id: "source".into(),
                 operation: if closed {
-                    FeatureOperation::SketchWire {
+                    FeatureOperation::SketchWire(SketchWireOperation {
                         sketch: Box::new(source),
-                    }
+                    })
                 } else {
-                    FeatureOperation::SketchOpenWire {
+                    FeatureOperation::SketchOpenWire(SketchOpenWireOperation {
                         sketch: Box::new(source),
-                    }
+                    })
                 },
             },
             FeatureDefinition {
                 id: "projected".into(),
-                operation: FeatureOperation::SketchFace {
+                operation: FeatureOperation::SketchFace(SketchFaceOperation {
                     sketch: Box::new(target),
-                },
+                }),
             },
         ];
         let built = part(&family).regenerate(&session).unwrap();
@@ -795,7 +802,9 @@ fn projected_spline_drives_point_constraints_and_strict_acceptance() {
     ))
     .unwrap();
     let mut doc = ModelDocument::from_json(&request["model"].to_string()).unwrap();
-    let FeatureOperation::SketchFace { sketch } = &mut doc.family.features[1].operation else {
+    let FeatureOperation::SketchFace(SketchFaceOperation { sketch }) =
+        &mut doc.family.features[1].operation
+    else {
         panic!()
     };
     sketch.points.push(SketchPoint {
@@ -903,18 +912,18 @@ fn disconnected_and_branched_chain_projections_reject_without_handle_growth() {
         }];
         source.profile = vec!["first".into()];
         let mut family = fixture(
-            FeatureOperation::SketchOpenWire {
+            FeatureOperation::SketchOpenWire(SketchOpenWireOperation {
                 sketch: Box::new(source.clone()),
-            },
+            }),
             blank(),
             true,
         );
         family.features.clear();
         family.features.push(FeatureDefinition {
             id: "first".into(),
-            operation: FeatureOperation::SketchOpenWire {
+            operation: FeatureOperation::SketchOpenWire(SketchOpenWireOperation {
                 sketch: Box::new(source.clone()),
-            },
+            }),
         });
         source.lines = vec![SketchLine {
             id: "second".into(),
@@ -924,9 +933,9 @@ fn disconnected_and_branched_chain_projections_reject_without_handle_growth() {
         source.profile = vec!["second".into()];
         family.features.push(FeatureDefinition {
             id: "second".into(),
-            operation: FeatureOperation::SketchOpenWire {
+            operation: FeatureOperation::SketchOpenWire(SketchOpenWireOperation {
                 sketch: Box::new(source.clone()),
-            },
+            }),
         });
         let mut inputs = vec!["first".into(), "second".into()];
         if branched {
@@ -938,15 +947,15 @@ fn disconnected_and_branched_chain_projections_reject_without_handle_growth() {
             source.profile = vec!["third".into()];
             family.features.push(FeatureDefinition {
                 id: "third".into(),
-                operation: FeatureOperation::SketchOpenWire {
+                operation: FeatureOperation::SketchOpenWire(SketchOpenWireOperation {
                     sketch: Box::new(source),
-                },
+                }),
             });
             inputs.push("third".into());
         }
         family.features.push(FeatureDefinition {
             id: "source".into(),
-            operation: FeatureOperation::Compound { inputs },
+            operation: FeatureOperation::Compound(CompoundOperation { inputs }),
         });
         let mut target = blank();
         target.projections = vec![projection(
@@ -960,9 +969,9 @@ fn disconnected_and_branched_chain_projections_reject_without_handle_growth() {
         target.profile = vec!["edge".into()];
         family.features.push(FeatureDefinition {
             id: "projected".into(),
-            operation: FeatureOperation::SketchOpenWire {
+            operation: FeatureOperation::SketchOpenWire(SketchOpenWireOperation {
                 sketch: Box::new(target),
-            },
+            }),
         });
         let error = part(&family).regenerate(&session).err().unwrap();
         assert!(
@@ -1034,7 +1043,9 @@ fn junction_references_reject_ambiguous_matches_bad_ids_and_non_chain_usage() {
     let session = Session::new().unwrap();
     for case in 0..5 {
         let mut f = doc.family.clone();
-        let FeatureOperation::SketchFace { sketch } = &mut f.features[1].operation else {
+        let FeatureOperation::SketchFace(SketchFaceOperation { sketch }) =
+            &mut f.features[1].operation
+        else {
             panic!()
         };
         let projection = &mut sketch.projections[0];
@@ -1330,7 +1341,8 @@ fn native_chain_and_spline_intersections_resolve_in_tilted_sketch_coordinates() 
     for chain in [false, true] {
         let mut doc = native_intersection_document(false);
         if chain {
-            let FeatureOperation::SketchOpenWire { sketch } = &doc.family.features[0].operation
+            let FeatureOperation::SketchOpenWire(SketchOpenWireOperation { sketch }) =
+                &doc.family.features[0].operation
             else {
                 panic!()
             };
@@ -1341,7 +1353,8 @@ fn native_chain_and_spline_intersections_resolve_in_tilted_sketch_coordinates() 
                 end: "a".into(),
             });
             source.profile.push("closing".into());
-            doc.family.features[0].operation = FeatureOperation::SketchWire { sketch: source };
+            doc.family.features[0].operation =
+                FeatureOperation::SketchWire(SketchWireOperation { sketch: source });
         }
         let sk = profile(&mut doc.family);
         let tilt = 3f64.sqrt() / 2.;
@@ -1541,7 +1554,8 @@ fn projected_refinement_reimports_changed_source_basis_without_reducing_its_degr
     .unwrap();
     let original = ModelDocument::from_json(&request["model"].to_string()).unwrap();
     let mut changed = original.clone();
-    let FeatureOperation::SketchOpenWire { sketch } = &mut changed.family.features[0].operation
+    let FeatureOperation::SketchOpenWire(SketchOpenWireOperation { sketch }) =
+        &mut changed.family.features[0].operation
     else {
         panic!("source spline")
     };

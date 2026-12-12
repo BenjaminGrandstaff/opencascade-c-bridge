@@ -9,10 +9,10 @@ fn point(x: f64, y: f64, z: f64) -> VectorExpr {
 fn cube(id: &str, origin: (f64, f64, f64), size: f64) -> FeatureDefinition {
     FeatureDefinition {
         id: id.into(),
-        operation: FeatureOperation::Box {
+        operation: FeatureOperation::Box(BoxOperation {
             origin: point(origin.0, origin.1, origin.2),
             size: point(size, size, size),
-        },
+        }),
     }
 }
 
@@ -58,26 +58,26 @@ fn topology_family() -> FamilyDefinition {
             cube("b", (20.0, 0.0, 0.0), 10.0),
             FeatureDefinition {
                 id: "pair".into(),
-                operation: FeatureOperation::Fuse {
+                operation: FeatureOperation::Fuse(FuseOperation {
                     left: "a".into(),
                     right: "b".into(),
-                },
+                }),
             },
             cube("outer", (0.0, 0.0, 0.0), 30.0),
             cube("inner", (10.0, 10.0, 10.0), 10.0),
             FeatureDefinition {
                 id: "hollow".into(),
-                operation: FeatureOperation::Cut {
+                operation: FeatureOperation::Cut(CutOperation {
                     object: "outer".into(),
                     tool: "inner".into(),
-                },
+                }),
             },
             FeatureDefinition {
                 id: "skin".into(),
-                operation: FeatureOperation::Sew {
+                operation: FeatureOperation::Sew(SewOperation {
                     inputs: vec!["a".into()],
                     tolerance: ScalarExpr::Literal(Quantity::length(1e-6, LengthUnit::Millimeter)),
-                },
+                }),
             },
         ],
     }
@@ -519,14 +519,14 @@ fn radius_family() -> FamilyDefinition {
     family.features = vec![
         FeatureDefinition {
             id: "plate".into(),
-            operation: FeatureOperation::Box {
+            operation: FeatureOperation::Box(BoxOperation {
                 origin: point(0.0, 0.0, 0.0),
                 size: point(40.0, 40.0, 10.0),
-            },
+            }),
         },
         FeatureDefinition {
             id: "drilled".into(),
-            operation: FeatureOperation::Hole {
+            operation: FeatureOperation::Hole(HoleOperation {
                 bottom: HoleBottom::Flat,
                 input: "plate".into(),
                 position: point(20.0, 20.0, 10.0),
@@ -537,16 +537,16 @@ fn radius_family() -> FamilyDefinition {
                 },
                 finish: HoleFinish::Plain,
                 thread: None,
-            },
+            }),
         },
         FeatureDefinition {
             id: "pin".into(),
-            operation: FeatureOperation::Cylinder {
+            operation: FeatureOperation::Cylinder(CylinderOperation {
                 origin: point(100.0, 0.0, 0.0),
                 axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
                 radius: ScalarExpr::Literal(mm(4.0)),
                 height: ScalarExpr::Literal(mm(10.0)),
-            },
+            }),
         },
     ];
     family
@@ -732,10 +732,10 @@ fn freeform_radii_are_sampled_and_rules_validate_and_persist() {
 fn block(id: &str, origin: (f64, f64, f64), size: (f64, f64, f64)) -> FeatureDefinition {
     FeatureDefinition {
         id: id.into(),
-        operation: FeatureOperation::Box {
+        operation: FeatureOperation::Box(BoxOperation {
             origin: point(origin.0, origin.1, origin.2),
             size: point(size.0, size.1, size.2),
-        },
+        }),
     }
 }
 
@@ -757,8 +757,8 @@ fn binary(
 /// underside faces straight down above the build plate.
 fn manufacturing_family() -> FamilyDefinition {
     let mut family = topology_family();
-    let cut = |object, tool| FeatureOperation::Cut { object, tool };
-    let fuse = |left, right| FeatureOperation::Fuse { left, right };
+    let cut = |object, tool| FeatureOperation::Cut(CutOperation { object, tool });
+    let fuse = |left, right| FeatureOperation::Fuse(FuseOperation { left, right });
     family.features = vec![
         block("shell", (0.0, 0.0, 0.0), (20.0, 20.0, 10.0)),
         block("pocket", (2.0, 2.0, 2.0), (16.0, 16.0, 9.0)),
@@ -766,12 +766,12 @@ fn manufacturing_family() -> FamilyDefinition {
         block("cube", (0.0, 0.0, 0.0), (10.0, 10.0, 10.0)),
         FeatureDefinition {
             id: "tilted".into(),
-            operation: FeatureOperation::Rotate {
+            operation: FeatureOperation::Rotate(RotateOperation {
                 input: "cube".into(),
                 origin: point(0.0, 0.0, 0.0),
                 axis: VectorExpr::Literal(VectorQuantity::scalars(1.0, 0.0, 0.0)),
                 angle_radians: ScalarExpr::Literal(Quantity::scalar(5f64.to_radians())),
-            },
+            }),
         },
         block("stem", (0.0, 0.0, 0.0), (4.0, 4.0, 10.0)),
         block("top", (-5.0, -5.0, 10.0), (14.0, 14.0, 2.0)),
@@ -1049,16 +1049,16 @@ fn curved_draft_family() -> FamilyDefinition {
     family.features = vec![
         FeatureDefinition {
             id: "post".into(),
-            operation: FeatureOperation::Cylinder {
+            operation: FeatureOperation::Cylinder(CylinderOperation {
                 origin: point(0.0, 0.0, 0.0),
                 axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
                 radius: ScalarExpr::Literal(mm(5.0)),
                 height: ScalarExpr::Literal(mm(10.0)),
-            },
+            }),
         },
         FeatureDefinition {
             id: "tapered".into(),
-            operation: FeatureOperation::Draft {
+            operation: FeatureOperation::Draft(DraftOperation {
                 input: "post".into(),
                 faces: vec![FaceSelector::LargestArea {
                     planar_only: false,
@@ -1069,15 +1069,15 @@ fn curved_draft_family() -> FamilyDefinition {
                 neutral_normal: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
                 pull_direction: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
                 angle_radians: ScalarExpr::Literal(Quantity::scalar(3f64.to_radians())),
-            },
+            }),
         },
         FeatureDefinition {
             id: "horn".into(),
-            operation: FeatureOperation::Loft {
+            operation: FeatureOperation::Loft(LoftOperation {
                 sections: vec![section(0.0, 5.0), section(30.0, 3.0)],
                 smooth: true,
                 ruled: true,
-            },
+            }),
         },
     ];
     family
@@ -1166,12 +1166,12 @@ fn undercuts_are_found_against_the_parting_plane() {
     // A rod lying along x, axis at z = 0, radius 5.
     family.features.push(FeatureDefinition {
         id: "rod".into(),
-        operation: FeatureOperation::Cylinder {
+        operation: FeatureOperation::Cylinder(CylinderOperation {
             origin: point(0.0, 0.0, 0.0),
             axis: VectorExpr::Literal(VectorQuantity::scalars(1.0, 0.0, 0.0)),
             radius: ScalarExpr::Literal(mm(5.0)),
             height: ScalarExpr::Literal(mm(20.0)),
-        },
+        }),
     });
     let results = verify(
         &family,

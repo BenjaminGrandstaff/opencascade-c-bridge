@@ -81,7 +81,9 @@ fn periodic_spline_pad_native_volume_tracks_size_weight_and_height_edits() {
     old["model"]["schema_version"] = serde_json::json!(99);
     let migrated = ModelDocument::from_json(&old["model"].to_string()).unwrap();
     assert_eq!(migrated.schema_version, CURRENT_SCHEMA_VERSION);
-    let FeatureOperation::SketchFace { sketch } = &migrated.family.features[0].operation else {
+    let FeatureOperation::SketchFace(SketchFaceOperation { sketch }) =
+        &migrated.family.features[0].operation
+    else {
         panic!()
     };
     assert!(!sketch.splines[0].basis.as_ref().unwrap().periodic);

@@ -2,7 +2,13 @@
 //! operations, never requirement removal or changes to the accepted document.
 use super::*;
 use occt_parametric::{
-    FeatureDefinition, FeatureOperation, Requirement, RequirementKind, RequirementPriority,
+    ChamferOperation, CircularPatternOperation, CompoundOperation, CurvePatternOperation,
+    CutOperation, DraftOperation, ExtrudeOperation, FastenedJointOperation, FeatureDefinition,
+    FeatureOperation, FillPatternOperation, FilletOperation, FuseOperation, HoleOperation,
+    HollowOperation, JointHolesOperation, LinearPatternOperation, MirrorOperation,
+    MoveFacesOperation, OffsetFacesOperation, ProfileLoftOperation, RemoveFacesOperation,
+    Requirement, RequirementKind, RequirementPriority, RevolveOperation, SheetMetalFlatOperation,
+    SheetMetalOperation, StandardPartOperation, SweepOperation, TablePatternOperation,
     VerificationRule, Volume,
 };
 
@@ -45,10 +51,12 @@ impl Studio {
             return Err("Unknown editable instance.".into());
         }
         // A joint brings one hole feature per stacked part and the assembly.
-        let joint = edit
-            .features
-            .iter()
-            .any(|f| matches!(f.operation, FeatureOperation::FastenedJoint { .. }));
+        let joint = edit.features.iter().any(|f| {
+            matches!(
+                f.operation,
+                FeatureOperation::FastenedJoint(FastenedJointOperation { .. })
+            )
+        });
         let most = if joint {
             occt_parametric::fasteners::MAX_JOINT_STACK + 2
         } else {
@@ -69,32 +77,32 @@ impl Studio {
                 return Err("Feature IDs must be distinct.".into());
             }
             match &feature.operation {
-                FeatureOperation::Hole { .. }
-                | FeatureOperation::Fillet { .. }
-                | FeatureOperation::Chamfer { .. }
-                | FeatureOperation::Extrude { .. }
-                | FeatureOperation::ProfileLoft { .. }
-                | FeatureOperation::Sweep { .. }
-                | FeatureOperation::Revolve { .. }
-                | FeatureOperation::Fuse { .. }
-                | FeatureOperation::Cut { .. }
-                | FeatureOperation::Hollow { .. }
-                | FeatureOperation::Draft { .. }
-                | FeatureOperation::RemoveFaces { .. }
-                | FeatureOperation::OffsetFaces { .. }
-                | FeatureOperation::MoveFaces { .. }
-                | FeatureOperation::Mirror { .. }
-                | FeatureOperation::LinearPattern { .. }
-                | FeatureOperation::CircularPattern { .. }
-                | FeatureOperation::CurvePattern { .. }
-                | FeatureOperation::FillPattern { .. }
-                | FeatureOperation::TablePattern { .. }
-                | FeatureOperation::SheetMetal { .. }
-                | FeatureOperation::SheetMetalFlat { .. }
-                | FeatureOperation::FastenedJoint { .. }
-                | FeatureOperation::JointHoles { .. }
-                | FeatureOperation::StandardPart { .. }
-                | FeatureOperation::Compound { .. } => (),
+                FeatureOperation::Hole(HoleOperation { .. })
+                | FeatureOperation::Fillet(FilletOperation { .. })
+                | FeatureOperation::Chamfer(ChamferOperation { .. })
+                | FeatureOperation::Extrude(ExtrudeOperation { .. })
+                | FeatureOperation::ProfileLoft(ProfileLoftOperation { .. })
+                | FeatureOperation::Sweep(SweepOperation { .. })
+                | FeatureOperation::Revolve(RevolveOperation { .. })
+                | FeatureOperation::Fuse(FuseOperation { .. })
+                | FeatureOperation::Cut(CutOperation { .. })
+                | FeatureOperation::Hollow(HollowOperation { .. })
+                | FeatureOperation::Draft(DraftOperation { .. })
+                | FeatureOperation::RemoveFaces(RemoveFacesOperation { .. })
+                | FeatureOperation::OffsetFaces(OffsetFacesOperation { .. })
+                | FeatureOperation::MoveFaces(MoveFacesOperation { .. })
+                | FeatureOperation::Mirror(MirrorOperation { .. })
+                | FeatureOperation::LinearPattern(LinearPatternOperation { .. })
+                | FeatureOperation::CircularPattern(CircularPatternOperation { .. })
+                | FeatureOperation::CurvePattern(CurvePatternOperation { .. })
+                | FeatureOperation::FillPattern(FillPatternOperation { .. })
+                | FeatureOperation::TablePattern(TablePatternOperation { .. })
+                | FeatureOperation::SheetMetal(SheetMetalOperation { .. })
+                | FeatureOperation::SheetMetalFlat(SheetMetalFlatOperation { .. })
+                | FeatureOperation::FastenedJoint(FastenedJointOperation { .. })
+                | FeatureOperation::JointHoles(JointHolesOperation { .. })
+                | FeatureOperation::StandardPart(StandardPartOperation { .. })
+                | FeatureOperation::Compound(CompoundOperation { .. }) => (),
                 _ => {
                     return Err(
                         "Solid controls support extrusions, revolutions, sweeps, profile lofts, fillets, chamfers, holes, shells, drafts, face edits, mirrors, patterns, sheet metal, fastened joints, catalog parts, groups, unions and cuts."
@@ -283,8 +291,8 @@ fn build_solid(
         }
         for feature in changed {
             let (target, cut) = match &feature.operation {
-                FeatureOperation::Cut { object, .. } => (object, true),
-                FeatureOperation::Fuse { left, .. } => (left, false),
+                FeatureOperation::Cut(CutOperation { object, .. }) => (object, true),
+                FeatureOperation::Fuse(FuseOperation { left, .. }) => (left, false),
                 _ => continue,
             };
             let target_shape = result
@@ -370,7 +378,11 @@ fn joint_reports(
         })
         .map_err(|e| e.to_string())?;
     if !family.features.iter().any(|f| {
-        upstream.contains(&f.id) && matches!(f.operation, FeatureOperation::FastenedJoint { .. })
+        upstream.contains(&f.id)
+            && matches!(
+                f.operation,
+                FeatureOperation::FastenedJoint(FastenedJointOperation { .. })
+            )
     }) {
         return Ok(json!([]));
     }

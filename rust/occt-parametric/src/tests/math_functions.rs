@@ -269,7 +269,7 @@ fn functions_drive_geometry_and_persist() {
         .iter_mut()
         .find(|feature| feature.id == "body")
         .unwrap();
-    let FeatureOperation::Box { size, .. } = &mut body.operation else {
+    let FeatureOperation::Box(BoxOperation { size, .. }) = &mut body.operation else {
         panic!("body is a box")
     };
     *size = VectorExpr::Components {

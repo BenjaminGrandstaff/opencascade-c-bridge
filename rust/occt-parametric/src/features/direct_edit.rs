@@ -183,3 +183,89 @@ pub(super) fn move_faces<'session>(
     one_solid(session, &result, "move faces")?;
     Ok(result)
 }
+
+impl ExecuteOperation for RemoveFacesOperation {
+    fn execute<'session>(
+        &self,
+        execution: &Execution<'_, 'session>,
+    ) -> Result<Shape<'session>, ModelError> {
+        let RemoveFacesOperation { input, faces } = self;
+        let Execution {
+            session,
+            definitions,
+            parameters,
+            shapes,
+            ..
+        } = *execution;
+        remove_faces(
+            session,
+            shape(shapes, input)?,
+            faces,
+            parameters,
+            shapes,
+            definitions,
+        )
+    }
+}
+
+impl ExecuteOperation for OffsetFacesOperation {
+    fn execute<'session>(
+        &self,
+        execution: &Execution<'_, 'session>,
+    ) -> Result<Shape<'session>, ModelError> {
+        let OffsetFacesOperation {
+            input,
+            faces,
+            distance,
+            tolerance,
+        } = self;
+        let Execution {
+            session,
+            definitions,
+            parameters,
+            shapes,
+            ..
+        } = *execution;
+        offset_faces(
+            session,
+            shape(shapes, input)?,
+            faces,
+            (
+                scalar(distance, parameters, Dimension::Length)?,
+                scalar(tolerance, parameters, Dimension::Length)?,
+            ),
+            parameters,
+            shapes,
+            definitions,
+        )
+    }
+}
+
+impl ExecuteOperation for MoveFacesOperation {
+    fn execute<'session>(
+        &self,
+        execution: &Execution<'_, 'session>,
+    ) -> Result<Shape<'session>, ModelError> {
+        let MoveFacesOperation {
+            input,
+            faces,
+            offset,
+        } = self;
+        let Execution {
+            session,
+            definitions,
+            parameters,
+            shapes,
+            ..
+        } = *execution;
+        move_faces(
+            session,
+            shape(shapes, input)?,
+            faces,
+            vector(offset, parameters, Dimension::Length)?,
+            parameters,
+            shapes,
+            definitions,
+        )
+    }
+}

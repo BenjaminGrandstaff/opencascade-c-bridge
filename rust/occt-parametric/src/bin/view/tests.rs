@@ -38,30 +38,30 @@ fn document_with(members: usize) -> ModelDocument {
         features: vec![
             FeatureDefinition {
                 id: "plate".into(),
-                operation: FeatureOperation::Box {
+                operation: FeatureOperation::Box(BoxOperation {
                     origin: point(0.0, 0.0, 0.0),
                     size: VectorExpr::Components {
                         x: ScalarExpr::Literal(Quantity::length(40.0, LengthUnit::Millimeter)),
                         y: ScalarExpr::Literal(Quantity::length(20.0, LengthUnit::Millimeter)),
                         z: ScalarExpr::Parameter("thickness".into()),
                     },
-                },
+                }),
             },
             FeatureDefinition {
                 id: "boss".into(),
-                operation: FeatureOperation::Cylinder {
+                operation: FeatureOperation::Cylinder(CylinderOperation {
                     origin: point(20.0, 10.0, 5.0),
                     axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
                     radius: ScalarExpr::Literal(Quantity::length(6.0, LengthUnit::Millimeter)),
                     height: ScalarExpr::Literal(Quantity::length(10.0, LengthUnit::Millimeter)),
-                },
+                }),
             },
             FeatureDefinition {
                 id: "bracket".into(),
-                operation: FeatureOperation::Fuse {
+                operation: FeatureOperation::Fuse(FuseOperation {
                     left: "plate".into(),
                     right: "boss".into(),
-                },
+                }),
             },
         ],
     };
@@ -1469,7 +1469,7 @@ fn a_standalone_sketch_becomes_a_saved_solid_with_persistent_guarantees() {
     let (_, data) = get(&mut studio, "/api/features");
     let feature = FeatureDefinition {
         id: "made-part".into(),
-        operation: FeatureOperation::Extrude {
+        operation: FeatureOperation::Extrude(ExtrudeOperation {
             input: "profile".into(),
             direction: VectorExpr::Components {
                 x: ScalarExpr::Literal(Quantity::length(0.0, LengthUnit::Millimeter)),
@@ -1477,7 +1477,7 @@ fn a_standalone_sketch_becomes_a_saved_solid_with_persistent_guarantees() {
                 z: ScalarExpr::Parameter("depth".into()),
             },
             extent: ExtrudeExtent::Distance,
-        },
+        }),
     };
     let edit = json!({"version":data["version"],"instance":"block","expected":data["features"],"action":"add","features":[feature],"output":"made-part","apply":true});
     let response = studio.handle("POST", "/api/features", edit.to_string().as_bytes());
@@ -2048,7 +2048,7 @@ fn geometric_extrusion_controls_reject_limits_behind_another_instance() {
         "depth".into(),
         ParameterValue::Scalar(Quantity::length(2.0, LengthUnit::Millimeter)),
     );
-    let FeatureOperation::SketchFace { sketch } =
+    let FeatureOperation::SketchFace(SketchFaceOperation { sketch }) =
         &mut document.family.features.last_mut().unwrap().operation
     else {
         panic!()
@@ -2684,12 +2684,12 @@ fn new_sketch_rejects_empty_duplicate_ambiguous_and_curved_supports() {
     let mut document = sketch_block_document();
     document.family.features.push(FeatureDefinition {
         id: "curved-source".into(),
-        operation: FeatureOperation::Cylinder {
+        operation: FeatureOperation::Cylinder(CylinderOperation {
             origin: point(0.0, 0.0, 0.0),
             axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
             radius: ScalarExpr::Literal(Quantity::length(8.0, LengthUnit::Millimeter)),
             height: ScalarExpr::Literal(Quantity::length(20.0, LengthUnit::Millimeter)),
-        },
+        }),
     });
     let model = PathBuf::from(directory.model(&document));
     let mut studio = serve::Studio::load(&model, Some("body".into())).unwrap();
@@ -2904,21 +2904,21 @@ fn picked_rotated_planes_produce_valid_frames_and_curved_faces_are_refused() {
     let mut document = sketch_block_document();
     document.family.features.push(FeatureDefinition {
         id: "tilted".into(),
-        operation: FeatureOperation::Rotate {
+        operation: FeatureOperation::Rotate(RotateOperation {
             input: "body".into(),
             origin: point(0.0, 0.0, 0.0),
             axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 1.0, 0.0)),
             angle_radians: ScalarExpr::Literal(Quantity::scalar(std::f64::consts::FRAC_PI_4)),
-        },
+        }),
     });
     document.family.features.push(FeatureDefinition {
         id: "curved".into(),
-        operation: FeatureOperation::Cylinder {
+        operation: FeatureOperation::Cylinder(CylinderOperation {
             origin: point(0.0, 0.0, 0.0),
             axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
             radius: ScalarExpr::Literal(Quantity::length(8.0, LengthUnit::Millimeter)),
             height: ScalarExpr::Literal(Quantity::length(20.0, LengthUnit::Millimeter)),
-        },
+        }),
     });
     let model = PathBuf::from(directory.model(&document));
     let mut studio = serve::Studio::load(&model, Some("tilted".into())).unwrap();
@@ -2968,9 +2968,9 @@ fn link_document() -> ModelDocument {
     });
     document.family.features.push(FeatureDefinition {
         id: "editable".into(),
-        operation: FeatureOperation::SketchFace {
+        operation: FeatureOperation::SketchFace(SketchFaceOperation {
             sketch: Box::new(editable),
-        },
+        }),
     });
     document
 }
@@ -3163,12 +3163,12 @@ fn picked_curved_edges_import_exact_rational_splines() {
     let mut document = link_document();
     document.family.features.push(FeatureDefinition {
         id: "cylinder".into(),
-        operation: FeatureOperation::Cylinder {
+        operation: FeatureOperation::Cylinder(CylinderOperation {
             origin: point(0.0, 0.0, 0.0),
             axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
             radius: ScalarExpr::Literal(Quantity::length(5.0, LengthUnit::Millimeter)),
             height: ScalarExpr::Literal(Quantity::length(10.0, LengthUnit::Millimeter)),
-        },
+        }),
     });
     let model = PathBuf::from(directory.model(&document));
     let mut studio = serve::Studio::load(&model, Some("body".into())).unwrap();
@@ -4091,7 +4091,8 @@ fn projected_refinement_drafts_are_previewed_applied_undone_and_saved_with_live_
             .iter()
             .find(|f| f.id == "profile")
             .unwrap();
-        let FeatureOperation::SketchFace { sketch } = &feature.operation else {
+        let FeatureOperation::SketchFace(SketchFaceOperation { sketch }) = &feature.operation
+        else {
             panic!("profile")
         };
         assert_eq!(sketch.projections[0].refinements.len(), 2);

@@ -27,9 +27,9 @@ fn hollow_path_sweeps_have_exact_volume_source_history_and_unmodified_profiles()
             direction: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
         },
     ] {
-        let FeatureOperation::Sweep {
+        let FeatureOperation::Sweep(SweepOperation {
             orientation: mode, ..
-        } = &mut document.family.features[0].operation
+        }) = &mut document.family.features[0].operation
         else {
             panic!()
         };
@@ -114,17 +114,20 @@ fn fixed_straight_sweeps_support_multiple_displaced_bores_and_keep_wall_history(
         .find(|p| p.id == "inner_radius")
         .unwrap()
         .default = ParameterValue::Scalar(Quantity::length(0.4, LengthUnit::Millimeter));
-    let FeatureOperation::Sweep { orientation, .. } = &mut document.family.features[0].operation
+    let FeatureOperation::Sweep(SweepOperation { orientation, .. }) =
+        &mut document.family.features[0].operation
     else {
         panic!()
     };
     *orientation = SweepOrientation::Fixed;
-    let FeatureOperation::PlanarRegion { holes, .. } = &mut document.family.features[1].operation
+    let FeatureOperation::PlanarRegion(PlanarRegionOperation { holes, .. }) =
+        &mut document.family.features[1].operation
     else {
         panic!()
     };
     *holes = vec!["upper-hole".into(), "lower-hole".into()];
-    let FeatureOperation::SketchOpenWire { sketch } = &mut document.family.features[4].operation
+    let FeatureOperation::SketchOpenWire(SketchOpenWireOperation { sketch }) =
+        &mut document.family.features[4].operation
     else {
         panic!()
     };
@@ -133,7 +136,7 @@ fn fixed_straight_sweeps_support_multiple_displaced_bores_and_keep_wall_history(
     for (id, z) in [("upper-hole", 0.75), ("lower-hole", -0.75)] {
         document.family.features.push(FeatureDefinition {
             id: id.into(),
-            operation: FeatureOperation::Translate {
+            operation: FeatureOperation::Translate(TranslateOperation {
                 input: "inner".into(),
                 offset: VectorExpr::Literal(VectorQuantity::lengths(
                     0.0,
@@ -141,7 +144,7 @@ fn fixed_straight_sweeps_support_multiple_displaced_bores_and_keep_wall_history(
                     z,
                     LengthUnit::Millimeter,
                 )),
-            },
+            }),
         });
     }
     let generated = part(&document).regenerate(&session).unwrap();

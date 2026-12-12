@@ -72,19 +72,19 @@ fn linked_family() -> FamilyDefinition {
         features: vec![
             FeatureDefinition {
                 id: "wire".into(),
-                operation: FeatureOperation::SketchWire {
+                operation: FeatureOperation::SketchWire(SketchWireOperation {
                     sketch: Box::new(sketch.clone()),
-                },
+                }),
             },
             FeatureDefinition {
                 id: "face".into(),
-                operation: FeatureOperation::SketchFace {
+                operation: FeatureOperation::SketchFace(SketchFaceOperation {
                     sketch: Box::new(sketch),
-                },
+                }),
             },
             FeatureDefinition {
                 id: "placed_wire".into(),
-                operation: FeatureOperation::Translate {
+                operation: FeatureOperation::Translate(TranslateOperation {
                     input: "wire".into(),
                     offset: VectorExpr::Literal(VectorQuantity::lengths(
                         0.0,
@@ -92,11 +92,11 @@ fn linked_family() -> FamilyDefinition {
                         2.0,
                         LengthUnit::Millimeter,
                     )),
-                },
+                }),
             },
             FeatureDefinition {
                 id: "unrelated".into(),
-                operation: FeatureOperation::Box {
+                operation: FeatureOperation::Box(BoxOperation {
                     origin: VectorExpr::Literal(VectorQuantity::lengths(
                         0.0,
                         0.0,
@@ -109,7 +109,7 @@ fn linked_family() -> FamilyDefinition {
                         1.0,
                         LengthUnit::Millimeter,
                     )),
-                },
+                }),
             },
         ],
     }

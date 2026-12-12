@@ -1812,7 +1812,9 @@ fn independent_spline_contact_sketch() -> (SketchDefinition, HashMap<String, Par
         provenance: "test".into(),
     };
     let params = part.resolved_parameters().unwrap();
-    let FeatureOperation::SketchFace { sketch } = &doc.family.features[0].operation else {
+    let FeatureOperation::SketchFace(SketchFaceOperation { sketch }) =
+        &doc.family.features[0].operation
+    else {
         unreachable!()
     };
     ((**sketch).clone(), params)
@@ -1990,7 +1992,9 @@ fn spline_circle_contact_sketch() -> (SketchDefinition, HashMap<String, Paramete
         provenance: "test".into(),
     };
     let params = part.resolved_parameters().unwrap();
-    let FeatureOperation::SketchFace { sketch } = &doc.family.features[0].operation else {
+    let FeatureOperation::SketchFace(SketchFaceOperation { sketch }) =
+        &doc.family.features[0].operation
+    else {
         unreachable!()
     };
     ((**sketch).clone(), params)
@@ -2218,7 +2222,9 @@ fn spline_pair_contact_sketch() -> (SketchDefinition, HashMap<String, ParameterV
         provenance: "test".into(),
     };
     let params = part.resolved_parameters().unwrap();
-    let FeatureOperation::SketchFace { sketch } = &doc.family.features[0].operation else {
+    let FeatureOperation::SketchFace(SketchFaceOperation { sketch }) =
+        &doc.family.features[0].operation
+    else {
         unreachable!()
     };
     ((**sketch).clone(), params)
@@ -2405,7 +2411,9 @@ fn spline_ellipse_contact_sketch() -> (SketchDefinition, HashMap<String, Paramet
         overrides: HashMap::new(),
         provenance: "test".into(),
     };
-    let FeatureOperation::SketchFace { sketch } = &doc.family.features[0].operation else {
+    let FeatureOperation::SketchFace(SketchFaceOperation { sketch }) =
+        &doc.family.features[0].operation
+    else {
         unreachable!()
     };
     ((**sketch).clone(), part.resolved_parameters().unwrap())
@@ -2491,7 +2499,9 @@ fn ellipse_circle_contact_sketch() -> (SketchDefinition, HashMap<String, Paramet
         overrides: HashMap::new(),
         provenance: "test".into(),
     };
-    let FeatureOperation::SketchFace { sketch } = &doc.family.features[0].operation else {
+    let FeatureOperation::SketchFace(SketchFaceOperation { sketch }) =
+        &doc.family.features[0].operation
+    else {
         unreachable!()
     };
     ((**sketch).clone(), part.resolved_parameters().unwrap())
@@ -2674,7 +2684,9 @@ fn ellipse_pair_contact_sketch() -> (SketchDefinition, HashMap<String, Parameter
         overrides: HashMap::new(),
         provenance: "test".into(),
     };
-    let FeatureOperation::SketchFace { sketch } = &doc.family.features[0].operation else {
+    let FeatureOperation::SketchFace(SketchFaceOperation { sketch }) =
+        &doc.family.features[0].operation
+    else {
         unreachable!()
     };
     ((**sketch).clone(), part.resolved_parameters().unwrap())
@@ -2860,7 +2872,9 @@ fn corner_profile_sketch() -> (SketchDefinition, HashMap<String, ParameterValue>
         overrides: HashMap::new(),
         provenance: "test".into(),
     };
-    let FeatureOperation::SketchFace { sketch } = &doc.family.features[0].operation else {
+    let FeatureOperation::SketchFace(SketchFaceOperation { sketch }) =
+        &doc.family.features[0].operation
+    else {
         unreachable!()
     };
     ((**sketch).clone(), part.resolved_parameters().unwrap())
@@ -3042,7 +3056,9 @@ fn open_corner_sketch() -> (SketchDefinition, HashMap<String, ParameterValue>) {
         overrides: HashMap::new(),
         provenance: "test".into(),
     };
-    let FeatureOperation::SketchOpenWire { sketch } = &doc.family.features[2].operation else {
+    let FeatureOperation::SketchOpenWire(SketchOpenWireOperation { sketch }) =
+        &doc.family.features[2].operation
+    else {
         unreachable!()
     };
     ((**sketch).clone(), part.resolved_parameters().unwrap())

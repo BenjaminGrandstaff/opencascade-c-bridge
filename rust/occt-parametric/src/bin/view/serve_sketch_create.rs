@@ -1,6 +1,6 @@
 //! New profiles use existing schema geometry and native attachment validation.
 use super::*;
-use occt_parametric::{FeatureDefinition, FeatureOperation, SketchDefinition};
+use occt_parametric::{FeatureDefinition, FeatureOperation, SketchDefinition, SketchFaceOperation};
 
 impl Studio {
     pub(super) fn sketch_create(&mut self, body: &[u8]) -> Result<Value, String> {
@@ -42,9 +42,9 @@ impl Studio {
         let mut document = self.document.clone();
         document.family.features.push(FeatureDefinition {
             id: edit.feature.clone(),
-            operation: FeatureOperation::SketchFace {
+            operation: FeatureOperation::SketchFace(SketchFaceOperation {
                 sketch: Box::new(edit.definition),
-            },
+            }),
         });
         document.family.version = document
             .family

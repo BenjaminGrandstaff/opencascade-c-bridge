@@ -15,7 +15,7 @@ fn part(f: &FamilyDefinition) -> PartInstance<'_> {
     }
 }
 fn sketch(f: &mut FamilyDefinition) -> &mut SketchDefinition {
-    let FeatureOperation::SketchFace { sketch } = &mut f
+    let FeatureOperation::SketchFace(SketchFaceOperation { sketch }) = &mut f
         .features
         .iter_mut()
         .find(|x| x.id == "profile")
@@ -159,12 +159,12 @@ fn invalid_ambiguous_and_nonplanar_supports_fail_without_leaking_shapes() {
                     FaceSelector::Union(vec![top(), bottom]);
             }
             4 => {
-                d.family.features[0].operation = FeatureOperation::Cylinder {
+                d.family.features[0].operation = FeatureOperation::Cylinder(CylinderOperation {
                     origin: vec(0., 0., 0., Dimension::Length),
                     axis: vec(0., 0., 1., Dimension::Scalar),
                     radius: mm(8.),
                     height: mm(20.),
-                };
+                });
                 sketch(&mut d.family).face_support.as_mut().unwrap().face =
                     FaceSelector::LargestArea {
                         planar_only: false,
@@ -206,10 +206,10 @@ fn named_persistent_support_follows_placed_faces_and_rejects_an_invalid_x_axis()
         1,
         FeatureDefinition {
             id: "placed".into(),
-            operation: FeatureOperation::Translate {
+            operation: FeatureOperation::Translate(TranslateOperation {
                 input: "block".into(),
                 offset: vec(100., 0., 5., Dimension::Length),
-            },
+            }),
         },
     );
     d.family.references.push(NamedReference {
@@ -230,12 +230,12 @@ fn named_persistent_support_follows_placed_faces_and_rejects_an_invalid_x_axis()
     assert!((bounds.min.x - 120.).abs() < 1e-7 && (bounds.min.z - 25.).abs() < 1e-7);
     drop(first);
     assert_eq!(session.shape_count().unwrap(), 0);
-    d.family.features[1].operation = FeatureOperation::Rotate {
+    d.family.features[1].operation = FeatureOperation::Rotate(RotateOperation {
         input: "block".into(),
         origin: vec(0., 0., 0., Dimension::Length),
         axis: vec(0., 1., 0., Dimension::Scalar),
         angle_radians: ScalarExpr::Literal(Quantity::scalar(std::f64::consts::FRAC_PI_2)),
-    };
+    });
     assert!(part(&d.family).regenerate(&session).is_err());
     assert_eq!(session.shape_count().unwrap(), 0);
     sketch(&mut d.family).x_axis = vec(0., 1., 0., Dimension::Scalar);

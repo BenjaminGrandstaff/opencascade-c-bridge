@@ -45,17 +45,17 @@ fn definition(sheet: SheetMetalDefinition) -> FamilyDefinition {
         features: vec![
             FeatureDefinition {
                 id: "flat".into(),
-                operation: FeatureOperation::SheetMetalFlat {
+                operation: FeatureOperation::SheetMetalFlat(SheetMetalFlatOperation {
                     input: "folded".into(),
                     neutral_factor: ScalarExpr::Literal(Quantity::scalar(0.5)),
                     bend_table: None,
-                },
+                }),
             },
             FeatureDefinition {
                 id: "folded".into(),
-                operation: FeatureOperation::SheetMetal {
+                operation: FeatureOperation::SheetMetal(SheetMetalOperation {
                     definition: Box::new(sheet),
-                },
+                }),
             },
         ],
     }
@@ -114,7 +114,7 @@ fn flat_edit_reuse_source_edits_and_document_round_trip() {
         minimum: None,
         maximum: None,
     });
-    if let FeatureOperation::SheetMetalFlat { neutral_factor, .. } =
+    if let FeatureOperation::SheetMetalFlat(SheetMetalFlatOperation { neutral_factor, .. }) =
         &mut family.features[0].operation
     {
         *neutral_factor = ScalarExpr::Parameter("k".into());
@@ -217,7 +217,7 @@ fn invalid_sheets_fail_without_partial_outputs() {
     spiral.flanges = vec![length(1.0); 6];
     assert!(part(&definition(spiral)).regenerate(&session).is_err());
     let mut family = definition(original);
-    family.features[1].operation = FeatureOperation::Box {
+    family.features[1].operation = FeatureOperation::Box(BoxOperation {
         origin: VectorExpr::Literal(VectorQuantity::lengths(
             0.0,
             0.0,
@@ -230,7 +230,7 @@ fn invalid_sheets_fail_without_partial_outputs() {
             1.0,
             LengthUnit::Millimeter,
         )),
-    };
+    });
     assert!(
         part(&family)
             .regenerate(&session)
@@ -422,7 +422,8 @@ fn bend_tables_replace_the_neutral_factor_on_the_blank() {
     assert!(!drawing.metadata.contains_key("Neutral factor K"));
 
     let mut family = definition(sheet);
-    let FeatureOperation::SheetMetalFlat { bend_table, .. } = &mut family.features[0].operation
+    let FeatureOperation::SheetMetalFlat(SheetMetalFlatOperation { bend_table, .. }) =
+        &mut family.features[0].operation
     else {
         unreachable!()
     };
@@ -436,7 +437,8 @@ fn bend_tables_replace_the_neutral_factor_on_the_blank() {
     // A table for another thickness, or one that misses a bend, fails
     // without replacing the accepted blank.
     family.parameters.push(length_parameter("thickness", 2.0));
-    let FeatureOperation::SheetMetal { definition: folded } = &mut family.features[1].operation
+    let FeatureOperation::SheetMetal(SheetMetalOperation { definition: folded }) =
+        &mut family.features[1].operation
     else {
         unreachable!()
     };

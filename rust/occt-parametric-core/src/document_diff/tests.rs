@@ -261,17 +261,17 @@ fn features_follow_ids_while_expression_operand_order_is_preserved() {
     before.family.features = vec![
         FeatureDefinition {
             id: "body".into(),
-            operation: FeatureOperation::Box {
+            operation: FeatureOperation::Box(BoxOperation {
                 origin: vector(),
                 size: vector(),
-            },
+            }),
         },
         FeatureDefinition {
             id: "placed".into(),
-            operation: FeatureOperation::Translate {
+            operation: FeatureOperation::Translate(TranslateOperation {
                 input: "body".into(),
                 offset: vector(),
-            },
+            }),
         },
     ];
     before
@@ -290,7 +290,9 @@ fn features_follow_ids_while_expression_operand_order_is_preserved() {
     let order = before.semantic_diff(&after).unwrap();
     assert_eq!(order.len(), 1);
     assert_eq!(order[0].path.last(), Some(&field("feature_order")));
-    if let FeatureOperation::Translate { input, .. } = &mut after.family.features[0].operation {
+    if let FeatureOperation::Translate(TranslateOperation { input, .. }) =
+        &mut after.family.features[0].operation
+    {
         *input = "other".into();
     }
     if let ScalarExpr::Subtract(left, right) = &mut after.family.derived_parameters[0].expression {

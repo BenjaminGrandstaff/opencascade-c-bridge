@@ -111,3 +111,53 @@ fn temporary_profile_face<'a>(
         },
     })
 }
+
+impl ExecuteOperation for RibOperation {
+    fn execute<'session>(
+        &self,
+        execution: &Execution<'_, 'session>,
+    ) -> Result<Shape<'session>, ModelError> {
+        let RibOperation {
+            input,
+            profile,
+            thickness,
+            direction,
+            thickness_mode,
+            profile_mode,
+        } = self;
+        let Execution {
+            session,
+            parameters,
+            shapes,
+            ..
+        } = *execution;
+        execute_rib(
+            session,
+            shape(shapes, input)?,
+            shape(shapes, profile)?,
+            scalar(thickness, parameters, Dimension::Length)?,
+            vector(direction, parameters, Dimension::Scalar)?,
+            *thickness_mode,
+            rib_closure(profile_mode, parameters)?,
+        )
+    }
+}
+
+fn rib_closure(
+    mode: &RibProfileMode,
+    parameters: &HashMap<String, ParameterValue>,
+) -> Result<ProfileClosure, ModelError> {
+    Ok(match mode {
+        RibProfileMode::Closed => ProfileClosure::Closed,
+        RibProfileMode::OpenStrip { offset } => {
+            ProfileClosure::Offset(vector(offset, parameters, Dimension::Length)?)
+        }
+        RibProfileMode::OpenToNext {
+            direction,
+            maximum_length,
+        } => ProfileClosure::ToNext {
+            direction: vector(direction, parameters, Dimension::Scalar)?,
+            maximum_length: scalar(maximum_length, parameters, Dimension::Length)?,
+        },
+    })
+}

@@ -29,17 +29,17 @@ fn fixture() -> ModelDocument {
         features: vec![
             FeatureDefinition {
                 id: "elevon".into(),
-                operation: FeatureOperation::Box {
+                operation: FeatureOperation::Box(BoxOperation {
                     origin: vector(2.0, 0.0, -0.5),
                     size: vector(6.0, 20.0, 1.0),
-                },
+                }),
             },
             FeatureDefinition {
                 id: "wing".into(),
-                operation: FeatureOperation::Box {
+                operation: FeatureOperation::Box(BoxOperation {
                     origin: vector(-4.0, 0.0, -0.5),
                     size: vector(3.0, 20.0, 1.0),
-                },
+                }),
             },
         ],
     };
@@ -776,10 +776,10 @@ fn shipped_slider_example_detects_crossing_between_clear_box_poses() {
     let mut family = fixture().family;
     family.features = vec![FeatureDefinition {
         id: "body".into(),
-        operation: FeatureOperation::Box {
+        operation: FeatureOperation::Box(BoxOperation {
             origin: vector(0.0, 0.0, 0.0),
             size: vector(10.0, 2.0, 2.0),
-        },
+        }),
     }];
     let mut source = InstanceGraph::new(&family);
     source

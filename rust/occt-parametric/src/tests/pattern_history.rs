@@ -83,17 +83,17 @@ fn grouped_operand_history_survives_common_and_union() {
     let mut d = ModelDocument::from_json(&request["model"].to_string()).unwrap();
     d.family.features.push(FeatureDefinition {
         id: "intersection".into(),
-        operation: FeatureOperation::Common {
+        operation: FeatureOperation::Common(CommonOperation {
             left: "tools".into(),
             right: "plate".into(),
-        },
+        }),
     });
     d.family.features.push(FeatureDefinition {
         id: "union".into(),
-        operation: FeatureOperation::Fuse {
+        operation: FeatureOperation::Fuse(FuseOperation {
             left: "tools".into(),
             right: "plate".into(),
-        },
+        }),
     });
     let session = Session::new().unwrap();
     let part = PartInstance {

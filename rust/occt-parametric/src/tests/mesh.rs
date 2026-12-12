@@ -401,7 +401,7 @@ fn bore_boundaries_and_tapered_draft_keep_physical_geometry() {
     let mut family = model();
     family.features.push(FeatureDefinition {
         id: "tool".into(),
-        operation: FeatureOperation::Cylinder {
+        operation: FeatureOperation::Cylinder(CylinderOperation {
             origin: VectorExpr::Literal(VectorQuantity::lengths(
                 5.0,
                 10.0,
@@ -411,14 +411,14 @@ fn bore_boundaries_and_tapered_draft_keep_physical_geometry() {
             axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
             radius: ScalarExpr::Literal(Quantity::length(2.0, LengthUnit::Millimeter)),
             height: ScalarExpr::Literal(Quantity::length(32.0, LengthUnit::Millimeter)),
-        },
+        }),
     });
     family.features.push(FeatureDefinition {
         id: "drilled".into(),
-        operation: FeatureOperation::Cut {
+        operation: FeatureOperation::Cut(CutOperation {
             object: "body".into(),
             tool: "tool".into(),
-        },
+        }),
     });
     let mut graph = InstanceGraph::new(&family);
     graph.add_base("part", HashMap::new(), "test").unwrap();

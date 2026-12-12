@@ -60,7 +60,9 @@ fn arc_tangent_boss_builds_exact_segment_and_tracks_radius_and_reference_edits()
     assert_eq!(taller.regeneration.rebuilt, vec!["body"]);
     // Keep the same supporting-circle tangency, but exclude its contact from the reference arc.
     let mut bad = document.clone();
-    let FeatureOperation::SketchFace { sketch } = &mut bad.family.features[0].operation else {
+    let FeatureOperation::SketchFace(SketchFaceOperation { sketch }) =
+        &mut bad.family.features[0].operation
+    else {
         panic!()
     };
     sketch.arcs[0].clockwise = false;

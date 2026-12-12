@@ -28,47 +28,47 @@ fn part_family() -> FamilyDefinition {
         features: vec![
             feature(
                 "base",
-                FeatureOperation::Box {
+                FeatureOperation::Box(BoxOperation {
                     origin: at(0.0, 0.0, 0.0),
                     size: at(20.0, 20.0, 20.0),
-                },
+                }),
             ),
             feature(
                 "tool",
-                FeatureOperation::Box {
+                FeatureOperation::Box(BoxOperation {
                     origin: at(10.0, 10.0, 10.0),
                     size: at(10.0, 10.0, 10.0),
-                },
+                }),
             ),
             feature(
                 "notched",
-                FeatureOperation::Cut {
+                FeatureOperation::Cut(CutOperation {
                     object: "base".into(),
                     tool: "tool".into(),
-                },
+                }),
             ),
             feature(
                 "bore",
-                FeatureOperation::Cylinder {
+                FeatureOperation::Cylinder(CylinderOperation {
                     origin: at(5.0, 5.0, -5.0),
                     axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
                     radius: ScalarExpr::Literal(Quantity::length(2.0, LengthUnit::Millimeter)),
                     height: ScalarExpr::Literal(Quantity::length(30.0, LengthUnit::Millimeter)),
-                },
+                }),
             ),
             feature(
                 "drilled",
-                FeatureOperation::Cut {
+                FeatureOperation::Cut(CutOperation {
                     object: "notched".into(),
                     tool: "bore".into(),
-                },
+                }),
             ),
             feature(
                 "moved",
-                FeatureOperation::Translate {
+                FeatureOperation::Translate(TranslateOperation {
                     input: "drilled".into(),
                     offset: at(100.0, 0.0, 0.0),
-                },
+                }),
             ),
         ],
         requirements: vec![],

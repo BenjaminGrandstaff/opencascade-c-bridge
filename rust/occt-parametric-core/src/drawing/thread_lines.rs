@@ -24,15 +24,15 @@ pub struct PlacedThread {
 fn moves(operation: &FeatureOperation) -> bool {
     matches!(
         operation,
-        FeatureOperation::Translate { .. }
-            | FeatureOperation::Rotate { .. }
-            | FeatureOperation::Mirror { .. }
-            | FeatureOperation::Scale { .. }
-            | FeatureOperation::LinearPattern { .. }
-            | FeatureOperation::CircularPattern { .. }
-            | FeatureOperation::CurvePattern { .. }
-            | FeatureOperation::FillPattern { .. }
-            | FeatureOperation::TablePattern { .. }
+        FeatureOperation::Translate(TranslateOperation { .. })
+            | FeatureOperation::Rotate(RotateOperation { .. })
+            | FeatureOperation::Mirror(MirrorOperation { .. })
+            | FeatureOperation::Scale(ScaleOperation { .. })
+            | FeatureOperation::LinearPattern(LinearPatternOperation { .. })
+            | FeatureOperation::CircularPattern(CircularPatternOperation { .. })
+            | FeatureOperation::CurvePattern(CurvePatternOperation { .. })
+            | FeatureOperation::FillPattern(FillPatternOperation { .. })
+            | FeatureOperation::TablePattern(TablePatternOperation { .. })
     )
 }
 
@@ -83,7 +83,7 @@ pub fn placed_threads(
     let mut local = Vec::new();
     for feature in unmoved_ancestors(definition, &output.output) {
         match &feature.operation {
-            FeatureOperation::Thread {
+            FeatureOperation::Thread(ThreadOperation {
                 origin,
                 axis,
                 major_diameter,
@@ -91,7 +91,7 @@ pub fn placed_threads(
                 length: run,
                 internal,
                 ..
-            } => local.push((
+            }) => local.push((
                 vector(origin, Dimension::Length)?,
                 vector(axis, Dimension::Scalar)?,
                 Some(length(run)?),
@@ -99,13 +99,13 @@ pub fn placed_threads(
                 length(pitch)?,
                 *internal,
             )),
-            FeatureOperation::Hole {
+            FeatureOperation::Hole(HoleOperation {
                 position,
                 axis,
                 extent,
                 thread: Some(thread),
                 ..
-            } => {
+            }) => {
                 let run = match (
                     thread.modeled.as_ref().and_then(|m| m.length.as_ref()),
                     extent,

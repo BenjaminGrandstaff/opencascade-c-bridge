@@ -33,14 +33,14 @@ fn definition() -> FamilyDefinition {
         datums: vec![],
         features: vec![FeatureDefinition {
             id: "body".into(),
-            operation: FeatureOperation::Box {
+            operation: FeatureOperation::Box(BoxOperation {
                 origin: VectorExpr::Literal(vector(0.0, 0.0, 0.0)),
                 size: VectorExpr::Components {
                     x: ScalarExpr::Parameter("size".into()),
                     y: ScalarExpr::Parameter("size".into()),
                     z: ScalarExpr::Parameter("size".into()),
                 },
-            },
+            }),
         }],
     }
 }
@@ -132,10 +132,10 @@ fn sparse_rotors(definition: &FamilyDefinition) {
 }
 fn dense_plates(definition: &FamilyDefinition) {
     let mut definition = definition.clone();
-    definition.features[0].operation = FeatureOperation::Box {
+    definition.features[0].operation = FeatureOperation::Box(BoxOperation {
         origin: VectorExpr::Literal(vector(0.0, 0.0, 0.0)),
         size: VectorExpr::Literal(vector(100.0, 100.0, 1.0)),
-    };
+    });
     let mut graph = InstanceGraph::new(&definition);
     graph.add_base("source", HashMap::new(), "bench").unwrap();
     let mut joints = Vec::new();

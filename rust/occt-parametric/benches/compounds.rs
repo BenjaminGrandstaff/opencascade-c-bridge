@@ -47,7 +47,7 @@ fn main() {
     family.features.truncate(1);
     family.features[0] = FeatureDefinition {
         id: "source".into(),
-        operation: FeatureOperation::Box {
+        operation: FeatureOperation::Box(BoxOperation {
             origin: VectorExpr::Literal(VectorQuantity::lengths(
                 0.0,
                 0.0,
@@ -60,7 +60,7 @@ fn main() {
                 1.0,
                 LengthUnit::Millimeter,
             )),
-        },
+        }),
     };
     let mut inputs = Vec::new();
     for i in 0..10000 {
@@ -68,7 +68,7 @@ fn main() {
         inputs.push(id.clone());
         family.features.push(FeatureDefinition {
             id,
-            operation: FeatureOperation::Translate {
+            operation: FeatureOperation::Translate(TranslateOperation {
                 input: "source".into(),
                 offset: VectorExpr::Literal(VectorQuantity::lengths(
                     i as f64 * 2.0,
@@ -76,12 +76,12 @@ fn main() {
                     0.0,
                     LengthUnit::Millimeter,
                 )),
-            },
+            }),
         });
     }
     family.features.push(FeatureDefinition {
         id: "group".into(),
-        operation: FeatureOperation::Compound { inputs },
+        operation: FeatureOperation::Compound(CompoundOperation { inputs }),
     });
     let start = Instant::now();
     let generated = PartInstance {

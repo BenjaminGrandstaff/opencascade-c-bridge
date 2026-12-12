@@ -367,7 +367,7 @@ fn feature_timeline_order_survives_merges_and_conflicting_moves_are_reported() {
     let mut base = document();
     let cube = |id: &str| FeatureDefinition {
         id: id.into(),
-        operation: FeatureOperation::Box {
+        operation: FeatureOperation::Box(BoxOperation {
             origin: VectorExpr::Literal(VectorQuantity::lengths(
                 0.0,
                 0.0,
@@ -380,7 +380,7 @@ fn feature_timeline_order_survives_merges_and_conflicting_moves_are_reported() {
                 1.0,
                 LengthUnit::Millimeter,
             )),
-        },
+        }),
     };
     base.family.features = vec![cube("z"), cube("a"), cube("m")];
     let result = merged(&base, &base, &base);

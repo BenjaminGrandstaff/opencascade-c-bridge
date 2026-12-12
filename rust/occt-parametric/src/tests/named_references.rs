@@ -22,12 +22,12 @@ fn front_target() -> FaceSelector {
 fn shell(id: &str, front: FaceSelector, thickness: f64) -> FeatureDefinition {
     FeatureDefinition {
         id: id.into(),
-        operation: FeatureOperation::Hollow {
+        operation: FeatureOperation::Hollow(HollowOperation {
             input: "box".into(),
             faces: vec![front],
             thickness: length(-thickness),
             tolerance: length(1e-4),
-        },
+        }),
     }
 }
 
@@ -62,15 +62,15 @@ fn named_family() -> FamilyDefinition {
         shell("thick", FaceSelector::Named("front".into()), 2.0),
         FeatureDefinition {
             id: "rounded".into(),
-            operation: FeatureOperation::Fillet {
+            operation: FeatureOperation::Fillet(FilletOperation {
                 input: "box".into(),
                 edges: vec![EdgeSelector::Named("top edges".into())],
                 radius: length(1.0),
-            },
+            }),
         },
         FeatureDefinition {
             id: "box".into(),
-            operation: FeatureOperation::Box {
+            operation: FeatureOperation::Box(BoxOperation {
                 origin: VectorExpr::Literal(VectorQuantity::lengths(
                     0.0,
                     0.0,
@@ -83,7 +83,7 @@ fn named_family() -> FamilyDefinition {
                     10.0,
                     LengthUnit::Millimeter,
                 )),
-            },
+            }),
         },
     ];
     family

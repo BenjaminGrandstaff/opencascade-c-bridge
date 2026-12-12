@@ -6,10 +6,10 @@ pub(super) fn draft_features_case() -> Outcome {
     definition.datums.clear();
     let point =
         |x, y, z| VectorExpr::Literal(VectorQuantity::lengths(x, y, z, LengthUnit::Millimeter));
-    definition.features[0].operation = FeatureOperation::Box {
+    definition.features[0].operation = FeatureOperation::Box(BoxOperation {
         origin: point(0.0, 0.0, 0.0),
         size: point(10.0, 10.0, 10.0),
-    };
+    });
     definition.parameters.push(ParameterDefinition {
         id: "angle".into(),
         parameter_type: ParameterType::Scalar(Dimension::Scalar),
@@ -20,7 +20,7 @@ pub(super) fn draft_features_case() -> Outcome {
     for index in 0..COUNT {
         definition.features.push(FeatureDefinition {
             id: format!("draft{index}"),
-            operation: FeatureOperation::Draft {
+            operation: FeatureOperation::Draft(DraftOperation {
                 input: "body".into(),
                 faces: vec![FaceSelector::AtExtreme {
                     axis: CoordinateAxis::X,
@@ -31,7 +31,7 @@ pub(super) fn draft_features_case() -> Outcome {
                 neutral_normal: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
                 pull_direction: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
                 angle_radians: ScalarExpr::Parameter("angle".into()),
-            },
+            }),
         });
     }
     timed(

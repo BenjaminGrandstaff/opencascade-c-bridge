@@ -1548,12 +1548,12 @@ pub(crate) fn profile_projection_case(definition: &FamilyDefinition) -> Outcome 
             let mm = |v: f64| ScalarExpr::Literal(Quantity::length(v, LengthUnit::Millimeter));
             definition.features = vec![FeatureDefinition {
                 id: "body".into(),
-                operation: FeatureOperation::Cylinder {
+                operation: FeatureOperation::Cylinder(CylinderOperation {
                     origin: literal([0.0; 3]),
                     axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
                     radius: mm(25.0),
                     height: mm(100.0),
-                },
+                }),
             }];
             definition.requirements.clear();
             definition.references = vec![NamedReference {
@@ -2164,7 +2164,7 @@ pub(crate) fn thread_case(definition: &FamilyDefinition) -> Outcome {
                 .features
                 .extend((0..PER_PART).map(|h| FeatureDefinition {
                     id: format!("tapped-{h}"),
-                    operation: FeatureOperation::Hole {
+                    operation: FeatureOperation::Hole(HoleOperation {
                         input: "body".into(),
                         position: literal([1.0 + h as f64, 1.0, 1.0]),
                         axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, -1.0)),
@@ -2186,7 +2186,7 @@ pub(crate) fn thread_case(definition: &FamilyDefinition) -> Outcome {
                                 strength: None,
                             }),
                         })),
-                    },
+                    }),
                 }));
             let mut graph = InstanceGraph::new(&definition);
             graph.add_base("part", HashMap::new(), "bench")?;

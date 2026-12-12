@@ -12,10 +12,10 @@ fn fillet_case(stations: bool) -> Outcome {
     definition.datums.clear();
     let point =
         |x, y, z| VectorExpr::Literal(VectorQuantity::lengths(x, y, z, LengthUnit::Millimeter));
-    definition.features[0].operation = FeatureOperation::Box {
+    definition.features[0].operation = FeatureOperation::Box(BoxOperation {
         origin: point(0.0, 0.0, 0.0),
         size: point(10.0, 10.0, 10.0),
-    };
+    });
     definition.parameters.push(ParameterDefinition {
         id: "end_radius".into(),
         parameter_type: ParameterType::Scalar(Dimension::Length),
@@ -26,7 +26,7 @@ fn fillet_case(stations: bool) -> Outcome {
     for index in 0..COUNT {
         definition.features.push(FeatureDefinition {
             id: format!("blend{index}"),
-            operation: FeatureOperation::VariableFillet {
+            operation: FeatureOperation::VariableFillet(VariableFilletOperation {
                 input: "body".into(),
                 edges: vec![occt_parametric::EdgeSelector::NearestCenter {
                     target: point(0.0, 0.0, 5.0),
@@ -52,7 +52,7 @@ fn fillet_case(stations: bool) -> Outcome {
                 } else {
                     occt_parametric::FilletSpineDirection::Kernel
                 },
-            },
+            }),
         });
     }
     timed(

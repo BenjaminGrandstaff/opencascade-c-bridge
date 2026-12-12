@@ -36,42 +36,42 @@ fn family(edits: Vec<FeatureDefinition>) -> FamilyDefinition {
     let mut features = vec![
         feature(
             "block",
-            FeatureOperation::Box {
+            FeatureOperation::Box(BoxOperation {
                 origin: at(0.0, 0.0, 0.0),
                 size: at(40.0, 30.0, 20.0),
-            },
+            }),
         ),
         feature(
             "rod",
-            FeatureOperation::Cylinder {
+            FeatureOperation::Cylinder(CylinderOperation {
                 origin: at(10.0, 15.0, -1.0),
                 axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
                 radius: mm(3.0),
                 height: mm(22.0),
-            },
+            }),
         ),
         feature(
             "drilled",
-            FeatureOperation::Cut {
+            FeatureOperation::Cut(CutOperation {
                 object: "block".into(),
                 tool: "rod".into(),
-            },
+            }),
         ),
         feature(
             "post",
-            FeatureOperation::Cylinder {
+            FeatureOperation::Cylinder(CylinderOperation {
                 origin: at(30.0, 15.0, 20.0),
                 axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
                 radius: mm(4.0),
                 height: mm(5.0),
-            },
+            }),
         ),
         feature(
             "part",
-            FeatureOperation::Fuse {
+            FeatureOperation::Fuse(FuseOperation {
                 left: "drilled".into(),
                 right: "post".into(),
-            },
+            }),
         ),
     ];
     features.extend(edits);
@@ -141,10 +141,10 @@ fn removed_faces_take_the_hole_and_boss_away() {
     let remove = |id: &str, input: &str, faces| {
         feature(
             id,
-            FeatureOperation::RemoveFaces {
+            FeatureOperation::RemoveFaces(RemoveFacesOperation {
                 input: input.into(),
                 faces,
-            },
+            }),
         )
     };
     // The hole wall alone; then the boss's side and top together.
@@ -179,12 +179,12 @@ fn offset_faces_push_pull_by_parameter_and_resize_holes() {
     let offset = |faces, distance| {
         feature(
             "edited",
-            FeatureOperation::OffsetFaces {
+            FeatureOperation::OffsetFaces(OffsetFacesOperation {
                 input: "drilled".into(),
                 faces,
                 distance,
                 tolerance: mm(1e-6),
-            },
+            }),
         )
     };
     let pushed = family(vec![offset(
@@ -222,11 +222,11 @@ fn moved_faces_carry_holes_and_bosses_to_their_new_place() {
     let moved = |faces, offset| {
         feature(
             "moved",
-            FeatureOperation::MoveFaces {
+            FeatureOperation::MoveFaces(MoveFacesOperation {
                 input: "part".into(),
                 faces,
                 offset,
-            },
+            }),
         )
     };
     // Move the hole 15 mm along x; a later edit finds its wall at x = 25.
@@ -235,10 +235,10 @@ fn moved_faces_carry_holes_and_bosses_to_their_new_place() {
     close(volume, BLOCK - hole() + boss());
     edits.push(feature(
         "check",
-        FeatureOperation::RemoveFaces {
+        FeatureOperation::RemoveFaces(RemoveFacesOperation {
             input: "moved".into(),
             faces: vec![near(25.0, 15.0, 10.0)],
-        },
+        }),
     ));
     close(
         build(&family(edits), HashMap::new()).unwrap().0,
@@ -285,32 +285,32 @@ fn bad_direct_edits_are_refused_with_their_selector() {
             .message
     };
     // The outer top face cannot heal: its neighbours never close.
-    let message = error(FeatureOperation::RemoveFaces {
+    let message = error(FeatureOperation::RemoveFaces(RemoveFacesOperation {
         input: "drilled".into(),
         faces: vec![top()],
-    });
+    }));
     assert!(
         message.contains("BOPAlgo_AlertUnableToRemoveTheFeature")
             && message.contains("face selector 0"),
         "{message}"
     );
-    let message = error(FeatureOperation::MoveFaces {
+    let message = error(FeatureOperation::MoveFaces(MoveFacesOperation {
         input: "part".into(),
         faces: vec![near(10.0, 15.0, 10.0)],
         offset: at(0.0, 0.0, 0.0),
-    });
+    }));
     assert!(message.contains("nonzero vector"), "{message}");
-    let message = error(FeatureOperation::OffsetFaces {
+    let message = error(FeatureOperation::OffsetFaces(OffsetFacesOperation {
         input: "part".into(),
         faces: vec![top()],
         distance: mm(0.0),
         tolerance: mm(1e-6),
-    });
+    }));
     assert!(message.contains("nonzero length"), "{message}");
-    let message = error(FeatureOperation::RemoveFaces {
+    let message = error(FeatureOperation::RemoveFaces(RemoveFacesOperation {
         input: "part".into(),
         faces: vec![],
-    });
+    }));
     assert!(message.contains("at least one face"), "{message}");
 }
 
@@ -318,41 +318,43 @@ fn bad_direct_edits_are_refused_with_their_selector() {
 fn removals_beyond_the_face_limit_are_refused_before_the_kernel_runs() {
     // An 11 × 10 grid of Ø2 holes: 110 walls, over the 100-face limit.
     let mut definition = family(vec![]);
-    let pattern = |input: &str, step: VectorExpr, count: f64| FeatureOperation::LinearPattern {
-        skip: Vec::new(),
-        input: input.into(),
-        step,
-        count: ScalarExpr::Literal(Quantity::scalar(count)),
+    let pattern = |input: &str, step: VectorExpr, count: f64| {
+        FeatureOperation::LinearPattern(LinearPatternOperation {
+            skip: Vec::new(),
+            input: input.into(),
+            step,
+            count: ScalarExpr::Literal(Quantity::scalar(count)),
+        })
     };
     definition.features = vec![
         feature(
             "plate",
-            FeatureOperation::Box {
+            FeatureOperation::Box(BoxOperation {
                 origin: at(0.0, 0.0, 0.0),
                 size: at(55.0, 50.0, 5.0),
-            },
+            }),
         ),
         feature(
             "hole",
-            FeatureOperation::Cylinder {
+            FeatureOperation::Cylinder(CylinderOperation {
                 origin: at(2.5, 2.5, -1.0),
                 axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
                 radius: mm(1.0),
                 height: mm(7.0),
-            },
+            }),
         ),
         feature("row", pattern("hole", at(5.0, 0.0, 0.0), 11.0)),
         feature("holes", pattern("row", at(0.0, 5.0, 0.0), 10.0)),
         feature(
             "perforated",
-            FeatureOperation::Cut {
+            FeatureOperation::Cut(CutOperation {
                 object: "plate".into(),
                 tool: "holes".into(),
-            },
+            }),
         ),
         feature(
             "bad",
-            FeatureOperation::RemoveFaces {
+            FeatureOperation::RemoveFaces(RemoveFacesOperation {
                 input: "perforated".into(),
                 faces: (0..110)
                     .map(|i| {
@@ -363,7 +365,7 @@ fn removals_beyond_the_face_limit_are_refused_before_the_kernel_runs() {
                         )
                     })
                     .collect(),
-            },
+            }),
         ),
     ];
     let message = build(&definition, HashMap::new()).unwrap_err().message;

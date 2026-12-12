@@ -20,16 +20,16 @@ fn threaded_rod_with_runout(
     definition.features = vec![
         FeatureDefinition {
             id: "rod".into(),
-            operation: FeatureOperation::Cylinder {
+            operation: FeatureOperation::Cylinder(CylinderOperation {
                 origin: mm(0.0, 0.0, 0.0),
                 axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
                 radius: length(5.0),
                 height: length(turns * 1.5 + 10.0),
-            },
+            }),
         },
         FeatureDefinition {
             id: "body".into(),
-            operation: FeatureOperation::Thread {
+            operation: FeatureOperation::Thread(ThreadOperation {
                 unified: None,
                 input: "rod".into(),
                 origin: mm(0.0, 0.0, 5.0),
@@ -40,7 +40,7 @@ fn threaded_rod_with_runout(
                 internal: false,
                 left_handed: false,
                 runout: runout.map(length),
-            },
+            }),
         },
     ];
     definition
@@ -129,14 +129,14 @@ pub(crate) fn tapped_hole_case(definition: &FamilyDefinition) -> Outcome {
             definition.features = vec![
                 FeatureDefinition {
                     id: "block".into(),
-                    operation: FeatureOperation::Box {
+                    operation: FeatureOperation::Box(BoxOperation {
                         origin: mm(-10.0, -10.0, 0.0),
                         size: mm(20.0, 20.0, 150.0),
-                    },
+                    }),
                 },
                 FeatureDefinition {
                     id: "body".into(),
-                    operation: FeatureOperation::Hole {
+                    operation: FeatureOperation::Hole(HoleOperation {
                         input: "block".into(),
                         position: mm(0.0, 0.0, 150.0),
                         axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, -1.0)),
@@ -152,7 +152,7 @@ pub(crate) fn tapped_hole_case(definition: &FamilyDefinition) -> Outcome {
                             handedness: ThreadHandedness::Right,
                             modeled: Some(ModeledThread::default()),
                         })),
-                    },
+                    }),
                 },
             ];
             let session = Session::new().map_err(|error| failure(error.to_string()))?;

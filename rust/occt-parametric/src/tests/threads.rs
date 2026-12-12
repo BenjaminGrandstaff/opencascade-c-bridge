@@ -23,7 +23,7 @@ fn up() -> VectorExpr {
 fn thread(input: &str, internal: bool, left_handed: bool) -> FeatureDefinition {
     FeatureDefinition {
         id: "body".into(),
-        operation: FeatureOperation::Thread {
+        operation: FeatureOperation::Thread(ThreadOperation {
             unified: None,
             input: input.into(),
             origin: mm(0.0, 0.0, 5.0),
@@ -34,7 +34,7 @@ fn thread(input: &str, internal: bool, left_handed: bool) -> FeatureDefinition {
             internal,
             left_handed,
             runout: None,
-        },
+        }),
     }
 }
 
@@ -54,14 +54,14 @@ fn threaded(internal: bool, left_handed: bool) -> FamilyDefinition {
         vec![
             FeatureDefinition {
                 id: "block".into(),
-                operation: FeatureOperation::Box {
+                operation: FeatureOperation::Box(BoxOperation {
                     origin: mm(-12.0, -12.0, 0.0),
                     size: mm(24.0, 24.0, 25.0),
-                },
+                }),
             },
             FeatureDefinition {
                 id: "drilled".into(),
-                operation: FeatureOperation::Hole {
+                operation: FeatureOperation::Hole(HoleOperation {
                     input: "block".into(),
                     position: mm(0.0, 0.0, 25.0),
                     axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, -1.0)),
@@ -70,7 +70,7 @@ fn threaded(internal: bool, left_handed: bool) -> FamilyDefinition {
                     bottom: HoleBottom::default(),
                     finish: HoleFinish::Plain,
                     thread: None,
-                },
+                }),
             },
             thread("drilled", true, left_handed),
         ]
@@ -78,12 +78,12 @@ fn threaded(internal: bool, left_handed: bool) -> FamilyDefinition {
         vec![
             FeatureDefinition {
                 id: "rod".into(),
-                operation: FeatureOperation::Cylinder {
+                operation: FeatureOperation::Cylinder(CylinderOperation {
                     origin: mm(0.0, 0.0, 0.0),
                     axis: up(),
                     radius: length(MAJOR / 2.0),
                     height: length(30.0),
-                },
+                }),
             },
             thread("rod", false, left_handed),
         ]
@@ -273,7 +273,9 @@ fn invalid_threads_fail_without_handles_and_threads_persist() {
 fn with_runout(family: &FamilyDefinition, runout: f64) -> FamilyDefinition {
     let mut family = family.clone();
     let last = family.features.len() - 1;
-    if let FeatureOperation::Thread { runout: r, .. } = &mut family.features[last].operation {
+    if let FeatureOperation::Thread(ThreadOperation { runout: r, .. }) =
+        &mut family.features[last].operation
+    {
         *r = Some(length(runout));
     }
     family
@@ -389,7 +391,7 @@ fn invalid_runouts_and_blind_taps_without_room_fail_cleanly() {
 fn unified_threads_must_be_a_standard_size_on_their_side() {
     let session = Session::new().unwrap();
     let mut family = threaded(false, false);
-    let FeatureOperation::Thread { unified, .. } =
+    let FeatureOperation::Thread(ThreadOperation { unified, .. }) =
         &mut family.features.last_mut().unwrap().operation
     else {
         panic!("thread feature");

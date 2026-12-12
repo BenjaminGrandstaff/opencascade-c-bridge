@@ -51,35 +51,35 @@ fn stadium_family(measured: bool) -> FamilyDefinition {
     family.features = vec![
         FeatureDefinition {
             id: "round".into(),
-            operation: FeatureOperation::Cylinder {
+            operation: FeatureOperation::Cylinder(CylinderOperation {
                 origin: mm(0.0, 0.0, 0.0),
                 axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
                 radius: length(5.0),
                 height: length(5.0),
-            },
+            }),
         },
         FeatureDefinition {
             id: "block".into(),
-            operation: FeatureOperation::Box {
+            operation: FeatureOperation::Box(BoxOperation {
                 origin: mm(0.0, -5.0, 0.0),
                 size: mm(20.0, 10.0, 5.0),
-            },
+            }),
         },
         FeatureDefinition {
             id: "stadium".into(),
-            operation: FeatureOperation::Fuse {
+            operation: FeatureOperation::Fuse(FuseOperation {
                 left: "round".into(),
                 right: "block".into(),
-            },
+            }),
         },
         FeatureDefinition {
             id: "tray".into(),
-            operation: FeatureOperation::Hollow {
+            operation: FeatureOperation::Hollow(HollowOperation {
                 input: "stadium".into(),
                 faces: vec![FaceSelector::Union(vec![block_top(), tangent])],
                 thickness: length(-1.0),
                 tolerance: length(1e-4),
-            },
+            }),
         },
     ];
     family
@@ -121,7 +121,8 @@ fn select(
 }
 
 fn tangent(family: &FamilyDefinition) -> FaceSelector {
-    let FeatureOperation::Hollow { faces, .. } = &family.features[3].operation else {
+    let FeatureOperation::Hollow(HollowOperation { faces, .. }) = &family.features[3].operation
+    else {
         unreachable!()
     };
     let FaceSelector::Union(parts) = &faces[0] else {

@@ -9,7 +9,8 @@
 //! otherwise X horizontal and Y toward +Z. O(edges + spans) time.
 use crate::{
     FaceSelector, FeatureDefinition, FeatureOperation, GraphRegeneration, InstanceGraph,
-    InstanceOutputRef, ModelError, PartInstanceSelection, evaluate_resolved_expression,
+    InstanceOutputRef, ModelError, PartInstanceSelection, SheetMetalFlatOperation,
+    SheetMetalOperation, evaluate_resolved_expression,
 };
 use occt_bridge::{AnalyticCurve, Session, Shape, ShapeType, Vec3};
 use serde::Serialize;
@@ -199,18 +200,18 @@ pub fn flat_bend_lines(
     let find = |id: &str| features.iter().find(|f| f.id == id);
     let Some(FeatureDefinition {
         operation:
-            FeatureOperation::SheetMetalFlat {
+            FeatureOperation::SheetMetalFlat(SheetMetalFlatOperation {
                 input,
                 neutral_factor,
                 bend_table,
-            },
+            }),
         ..
     }) = find(&output.output)
     else {
         return Ok(Vec::new());
     };
     let Some(FeatureDefinition {
-        operation: FeatureOperation::SheetMetal { definition },
+        operation: FeatureOperation::SheetMetal(SheetMetalOperation { definition }),
         ..
     }) = find(input)
     else {

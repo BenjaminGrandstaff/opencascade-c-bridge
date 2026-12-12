@@ -84,11 +84,11 @@ fn mirror_requires_length_origins_and_dimensionless_nonzero_normals() {
         ),
     ] {
         let mut document = document();
-        let FeatureOperation::Mirror {
+        let FeatureOperation::Mirror(MirrorOperation {
             origin: o,
             normal: n,
             ..
-        } = &mut document.family.features[0].operation
+        }) = &mut document.family.features[0].operation
         else {
             panic!()
         };

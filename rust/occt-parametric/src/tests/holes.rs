@@ -30,7 +30,7 @@ fn bore(extent: HoleExtent) -> FamilyDefinition {
         features: vec![
             FeatureDefinition {
                 id: "hole".into(),
-                operation: FeatureOperation::Hole {
+                operation: FeatureOperation::Hole(HoleOperation {
                     bottom: HoleBottom::Flat,
                     input: "body".into(),
                     position: position(5.0, 5.0, 10.0),
@@ -39,21 +39,21 @@ fn bore(extent: HoleExtent) -> FamilyDefinition {
                     extent,
                     finish: HoleFinish::Plain,
                     thread: None,
-                },
+                }),
             },
             FeatureDefinition {
                 id: "body".into(),
-                operation: FeatureOperation::Box {
+                operation: FeatureOperation::Box(BoxOperation {
                     origin: position(0.0, 0.0, 0.0),
                     size: position(10.0, 10.0, 10.0),
-                },
+                }),
             },
             FeatureDefinition {
                 id: "placed".into(),
-                operation: FeatureOperation::Translate {
+                operation: FeatureOperation::Translate(TranslateOperation {
                     input: "hole".into(),
                     offset: position(20.0, 0.0, 0.0),
-                },
+                }),
             },
         ],
     }
@@ -74,7 +74,9 @@ fn length_expr(value: f64) -> ScalarExpr {
 
 fn finished_bore(extent: HoleExtent, finish: HoleFinish) -> FamilyDefinition {
     let mut definition = bore(extent);
-    if let FeatureOperation::Hole { finish: entry, .. } = &mut definition.features[0].operation {
+    if let FeatureOperation::Hole(HoleOperation { finish: entry, .. }) =
+        &mut definition.features[0].operation
+    {
         *entry = finish;
     }
     definition
@@ -354,16 +356,18 @@ fn blind_and_through_holes_remove_exact_volume_and_preserve_history() {
 fn through_all_covers_distant_positions_and_rotated_axes() {
     let session = Session::new().unwrap();
     let mut definition = bore(HoleExtent::ThroughAll);
-    if let FeatureOperation::Hole {
+    if let FeatureOperation::Hole(HoleOperation {
         position: point,
         axis,
         ..
-    } = &mut definition.features[0].operation
+    }) = &mut definition.features[0].operation
     {
         *point = position(1_000_100.0, 5.0, 5.0);
         *axis = direction(-7.0, 0.0, 0.0);
     }
-    if let FeatureOperation::Box { origin, .. } = &mut definition.features[1].operation {
+    if let FeatureOperation::Box(BoxOperation { origin, .. }) =
+        &mut definition.features[1].operation
+    {
         *origin = position(1_000_000.0, 0.0, 0.0);
     }
     let generated = part(&definition).regenerate(&session).unwrap();
@@ -375,17 +379,17 @@ fn through_all_covers_distant_positions_and_rotated_axes() {
     );
     drop(generated);
     let mut definition = bore(HoleExtent::ThroughAll);
-    definition.features[1].operation = FeatureOperation::Cylinder {
+    definition.features[1].operation = FeatureOperation::Cylinder(CylinderOperation {
         origin: position(0.0, 0.0, 0.0),
         axis: direction(1.0, 0.0, 1.0),
         radius: ScalarExpr::Literal(Quantity::length(2.0, LengthUnit::Millimeter)),
         height: ScalarExpr::Literal(Quantity::length(10.0, LengthUnit::Millimeter)),
-    };
-    if let FeatureOperation::Hole {
+    });
+    if let FeatureOperation::Hole(HoleOperation {
         position: point,
         axis,
         ..
-    } = &mut definition.features[0].operation
+    }) = &mut definition.features[0].operation
     {
         *point = position(100.0, 0.0, 100.0);
         *axis = direction(1.0, 0.0, 1.0);
@@ -425,7 +429,9 @@ fn hole_diameter_depth_position_and_axis_edits_rebuild_the_affected_branch() {
         minimum: None,
         maximum: None,
     });
-    if let FeatureOperation::Hole { position, axis, .. } = &mut definition.features[0].operation {
+    if let FeatureOperation::Hole(HoleOperation { position, axis, .. }) =
+        &mut definition.features[0].operation
+    {
         *position = VectorExpr::Parameter("position".into());
         *axis = VectorExpr::Parameter("axis".into());
     }
@@ -496,14 +502,14 @@ fn invalid_holes_fail_with_feature_context_and_release_all_handles() {
         let mut definition = bore(HoleExtent::Blind {
             depth: ScalarExpr::Parameter("depth".into()),
         });
-        if let FeatureOperation::Hole {
+        if let FeatureOperation::Hole(HoleOperation {
             input,
             position: point,
             axis,
             diameter,
             extent,
             ..
-        } = &mut definition.features[0].operation
+        }) = &mut definition.features[0].operation
         {
             match case {
                 0 => *diameter = ScalarExpr::Literal(Quantity::length(0.0, LengthUnit::Millimeter)),
@@ -541,7 +547,7 @@ fn invalid_holes_fail_with_feature_context_and_release_all_handles() {
         assert_eq!(session.shape_count().unwrap(), 0);
     }
     let mut definition = bore(HoleExtent::ThroughAll);
-    definition.features[0].operation = FeatureOperation::Hole {
+    definition.features[0].operation = FeatureOperation::Hole(HoleOperation {
         bottom: HoleBottom::Flat,
         input: "body".into(),
         position: position(5.0, 5.0, 10.0),
@@ -550,8 +556,8 @@ fn invalid_holes_fail_with_feature_context_and_release_all_handles() {
         extent: HoleExtent::ThroughAll,
         finish: HoleFinish::Plain,
         thread: None,
-    };
-    definition.features[1].operation = FeatureOperation::SketchWire {
+    });
+    definition.features[1].operation = FeatureOperation::SketchWire(SketchWireOperation {
         sketch: Box::new(SketchDefinition {
             measurements: Vec::new(),
             shapes: Vec::new(),
@@ -597,7 +603,7 @@ fn invalid_holes_fail_with_feature_context_and_release_all_handles() {
             patterns: Vec::new(),
             constraints: Vec::new(),
         }),
-    };
+    });
     assert!(part(&definition).regenerate(&session).is_err());
     assert_eq!(session.shape_count().unwrap(), 0);
 }
@@ -650,7 +656,9 @@ fn thread_spec() -> ThreadSpecification {
 
 fn threaded_bore(specification: ThreadSpecification) -> FamilyDefinition {
     let mut definition = bore(HoleExtent::ThroughAll);
-    if let FeatureOperation::Hole { thread, .. } = &mut definition.features[0].operation {
+    if let FeatureOperation::Hole(HoleOperation { thread, .. }) =
+        &mut definition.features[0].operation
+    {
         *thread = Some(Box::new(specification));
     }
     definition
@@ -749,7 +757,9 @@ fn catalog_bore(series: ClearanceSeries) -> FamilyDefinition {
     definition
         .parameters
         .push(length_parameter("fastener", 2.0));
-    if let FeatureOperation::Hole { diameter, .. } = &mut definition.features[0].operation {
+    if let FeatureOperation::Hole(HoleOperation { diameter, .. }) =
+        &mut definition.features[0].operation
+    {
         *diameter = ScalarExpr::Iso273ClearanceV1 {
             nominal_diameter: Box::new(ScalarExpr::Parameter("fastener".into())),
             series,
@@ -818,12 +828,13 @@ fn catalog_holes_rebuild_for_size_and_series_edits_and_rollback_bad_sizes() {
 #[test]
 fn catalog_expressions_work_in_derived_parameters_and_schema_thirty_two() {
     let mut definition = catalog_bore(ClearanceSeries::Medium);
-    let expression =
-        if let FeatureOperation::Hole { diameter, .. } = &definition.features[0].operation {
-            diameter.clone()
-        } else {
-            unreachable!()
-        };
+    let expression = if let FeatureOperation::Hole(HoleOperation { diameter, .. }) =
+        &definition.features[0].operation
+    {
+        diameter.clone()
+    } else {
+        unreachable!()
+    };
     definition
         .derived_parameters
         .push(DerivedParameterDefinition {
@@ -831,7 +842,9 @@ fn catalog_expressions_work_in_derived_parameters_and_schema_thirty_two() {
             dimension: Dimension::Length,
             expression,
         });
-    if let FeatureOperation::Hole { diameter, .. } = &mut definition.features[0].operation {
+    if let FeatureOperation::Hole(HoleOperation { diameter, .. }) =
+        &mut definition.features[0].operation
+    {
         *diameter = ScalarExpr::Parameter("clearance".into());
     }
     let mut graph = InstanceGraph::new(&definition);
@@ -954,10 +967,10 @@ fn thread_parameter_and_literal_edits_invalidate_only_the_hole_branch() {
         );
     }
     let mut revised = definition.clone();
-    if let FeatureOperation::Hole {
+    if let FeatureOperation::Hole(HoleOperation {
         thread: Some(thread),
         ..
-    } = &mut revised.features[0].operation
+    }) = &mut revised.features[0].operation
     {
         thread.designation = "revised custom thread".into();
         thread.handedness = ThreadHandedness::Left;
@@ -985,7 +998,9 @@ fn pointed_bore(angle: ScalarExpr) -> FamilyDefinition {
     let mut definition = bore(HoleExtent::Blind {
         depth: ScalarExpr::Parameter("depth".into()),
     });
-    let FeatureOperation::Hole { bottom, .. } = &mut definition.features[0].operation else {
+    let FeatureOperation::Hole(HoleOperation { bottom, .. }) =
+        &mut definition.features[0].operation
+    else {
         panic!()
     };
     *bottom = HoleBottom::DrillPoint {
@@ -1070,12 +1085,16 @@ fn drill_points_reject_breakout_through_all_and_invalid_angles_without_leaks() {
     let mut definition = pointed_bore(ScalarExpr::Literal(Quantity::scalar(
         std::f64::consts::FRAC_PI_2,
     )));
-    let FeatureOperation::Hole { extent, .. } = &mut definition.features[0].operation else {
+    let FeatureOperation::Hole(HoleOperation { extent, .. }) =
+        &mut definition.features[0].operation
+    else {
         panic!()
     };
     *extent = HoleExtent::ThroughAll;
     assert!(part(&definition).regenerate(&session).is_err());
-    let FeatureOperation::Hole { extent, .. } = &mut definition.features[0].operation else {
+    let FeatureOperation::Hole(HoleOperation { extent, .. }) =
+        &mut definition.features[0].operation
+    else {
         panic!()
     };
     *extent = HoleExtent::Blind {
@@ -1112,12 +1131,12 @@ fn drill_points_combine_with_entry_recesses_and_follow_other_axes() {
         let mut definition = pointed_bore(ScalarExpr::Literal(Quantity::scalar(
             std::f64::consts::FRAC_PI_2,
         )));
-        let FeatureOperation::Hole {
+        let FeatureOperation::Hole(HoleOperation {
             finish: entry,
             position: entry_position,
             axis,
             ..
-        } = &mut definition.features[0].operation
+        }) = &mut definition.features[0].operation
         else {
             panic!()
         };
@@ -1190,7 +1209,8 @@ fn geometric_hole_limits_track_thickness_named_selectors_and_incremental_reuse()
     definition
         .parameters
         .push(length_parameter("thickness", 10.0));
-    let FeatureOperation::Box { size, .. } = &mut definition.features[1].operation else {
+    let FeatureOperation::Box(BoxOperation { size, .. }) = &mut definition.features[1].operation
+    else {
         panic!()
     };
     *size = VectorExpr::Components {
@@ -1198,9 +1218,9 @@ fn geometric_hole_limits_track_thickness_named_selectors_and_incremental_reuse()
         y: length_expr(10.0),
         z: ScalarExpr::Parameter("thickness".into()),
     };
-    let FeatureOperation::Hole {
+    let FeatureOperation::Hole(HoleOperation {
         position, extent, ..
-    } = &mut definition.features[0].operation
+    }) = &mut definition.features[0].operation
     else {
         panic!()
     };
@@ -1280,7 +1300,9 @@ fn geometric_hole_recesses_stay_before_the_same_limit_and_points_require_blind_d
         let error = part(&too_deep).regenerate(&session).err().unwrap();
         assert!(error.message.contains("recess reaches or extends beyond"));
         let mut pointed = bore(extent);
-        let FeatureOperation::Hole { bottom, .. } = &mut pointed.features[0].operation else {
+        let FeatureOperation::Hole(HoleOperation { bottom, .. }) =
+            &mut pointed.features[0].operation
+        else {
             panic!()
         };
         *bottom = HoleBottom::DrillPoint {
@@ -1311,12 +1333,12 @@ fn geometric_holes_follow_inclined_exits_and_native_curved_caps() {
             id: "blank".into(),
             operation: blank,
         });
-        definition.features[1].operation = FeatureOperation::Rotate {
+        definition.features[1].operation = FeatureOperation::Rotate(RotateOperation {
             input: "blank".into(),
             origin: position(5., 5., 10.),
             axis: direction(0., 1., 0.),
             angle_radians: ScalarExpr::Literal(Quantity::scalar(0.3)),
-        };
+        });
         let instance = part(&definition);
         let result = instance.regenerate(&session).unwrap();
         let removed = std::f64::consts::PI * 10.0 / 0.3_f64.cos() - 2.0 * 0.3_f64.tan() / 3.0;
@@ -1343,7 +1365,7 @@ fn geometric_holes_follow_inclined_exits_and_native_curved_caps() {
         let mut document = ModelDocument::from_json(&request["model"].to_string()).unwrap();
         document.family.features.push(FeatureDefinition {
             id: "bored".into(),
-            operation: FeatureOperation::Hole {
+            operation: FeatureOperation::Hole(HoleOperation {
                 input: "body".into(),
                 position: position(20., 12.5, 0.),
                 axis: direction(0., 0., 1.),
@@ -1362,7 +1384,7 @@ fn geometric_holes_follow_inclined_exits_and_native_curved_caps() {
                 bottom: HoleBottom::Flat,
                 finish: HoleFinish::Plain,
                 thread: None,
-            },
+            }),
         });
         let instance = part(&document.family);
         let result = instance.regenerate(&session).unwrap();
@@ -1404,10 +1426,10 @@ fn geometric_hole_selector_edits_invalidate_only_its_branch_and_bad_limits_clean
             minimum: None,
             maximum: None,
         });
-        let FeatureOperation::Hole {
+        let FeatureOperation::Hole(HoleOperation {
             extent: HoleExtent::UpToFace { face },
             ..
-        } = &mut definition.features[0].operation
+        }) = &mut definition.features[0].operation
         else {
             panic!()
         };
@@ -1417,7 +1439,7 @@ fn geometric_hole_selector_edits_invalidate_only_its_branch_and_bad_limits_clean
         *tolerance = ScalarExpr::Parameter("selector_tolerance".into());
         let mut sibling = definition.features[0].clone();
         sibling.id = "sibling".into();
-        let FeatureOperation::Hole { extent, .. } = &mut sibling.operation else {
+        let FeatureOperation::Hole(HoleOperation { extent, .. }) = &mut sibling.operation else {
             panic!()
         };
         *extent = HoleExtent::UpToNext;
@@ -1455,9 +1477,9 @@ fn geometric_hole_selector_edits_invalidate_only_its_branch_and_bad_limits_clean
         assert_eq!(session.shape_count().unwrap(), 0);
     }
     let mut definition = bore(HoleExtent::UpToNext);
-    let FeatureOperation::Hole {
+    let FeatureOperation::Hole(HoleOperation {
         position: origin, ..
-    } = &mut definition.features[0].operation
+    }) = &mut definition.features[0].operation
     else {
         panic!()
     };
@@ -1495,17 +1517,17 @@ fn shallow_wide_recesses_can_end_at_a_smaller_internal_cavity_face() {
         });
         definition.features.push(FeatureDefinition {
             id: "cavity".into(),
-            operation: FeatureOperation::Cylinder {
+            operation: FeatureOperation::Cylinder(CylinderOperation {
                 origin: position(5., 5., 3.),
                 axis: direction(0., 0., 1.),
                 radius: length_expr(1.5),
                 height: length_expr(2.0),
-            },
+            }),
         });
-        definition.features[1].operation = FeatureOperation::Cut {
+        definition.features[1].operation = FeatureOperation::Cut(CutOperation {
             object: "blank".into(),
             tool: "cavity".into(),
-        };
+        });
         {
             let instance = part(&definition);
             let result = instance.regenerate(&session).unwrap();
@@ -1526,10 +1548,10 @@ fn shallow_wide_recesses_can_end_at_a_smaller_internal_cavity_face() {
                     < 1e-6
             );
         }
-        let FeatureOperation::Hole {
+        let FeatureOperation::Hole(HoleOperation {
             finish: HoleFinish::Counterbore { depth, .. },
             ..
-        } = &mut definition.features[0].operation
+        }) = &mut definition.features[0].operation
         else {
             panic!()
         };
@@ -1661,7 +1683,9 @@ fn blind_tapped_holes_are_represented_to_their_depth() {
     let mut definition = bore(HoleExtent::Blind {
         depth: ScalarExpr::Parameter("depth".into()),
     });
-    if let FeatureOperation::Hole { thread, .. } = &mut definition.features[0].operation {
+    if let FeatureOperation::Hole(HoleOperation { thread, .. }) =
+        &mut definition.features[0].operation
+    {
         *thread = Some(Box::new(thread_spec()));
     }
     let mut graph = InstanceGraph::new(&definition);
@@ -1696,7 +1720,9 @@ fn blind_tapped_holes_are_represented_to_their_depth() {
 /// hole through the 10 mm block with extent `extent`.
 fn tapped_representation(extent: HoleExtent, direction: VectorQuantity) -> Vec<DrawingPolyline> {
     let mut definition = bore(extent);
-    if let FeatureOperation::Hole { thread, .. } = &mut definition.features[0].operation {
+    if let FeatureOperation::Hole(HoleOperation { thread, .. }) =
+        &mut definition.features[0].operation
+    {
         *thread = Some(Box::new(thread_spec()));
     }
     let mut graph = InstanceGraph::new(&definition);

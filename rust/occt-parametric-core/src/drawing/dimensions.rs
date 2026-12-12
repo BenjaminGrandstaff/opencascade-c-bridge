@@ -143,7 +143,7 @@ pub fn joint_callout_references(
             continue;
         }
         let instance = graph.resolve(&reference.instance)?;
-        if let Some(FeatureOperation::JointHoles { joint, input }) = instance
+        if let Some(FeatureOperation::JointHoles(JointHolesOperation { joint, input })) = instance
             .definition
             .features
             .iter()
@@ -359,17 +359,17 @@ fn hole_label(
     context: &DimensionContext<'_>,
 ) -> Result<String, ModelError> {
     let (operation, params) = hole_source(reference, context)?;
-    if let FeatureOperation::JointHoles { .. } = operation {
+    if let FeatureOperation::JointHoles(JointHolesOperation { .. }) = operation {
         return joint_label(d, reference, context);
     }
-    let FeatureOperation::Hole {
+    let FeatureOperation::Hole(HoleOperation {
         diameter,
         extent,
         bottom,
         finish,
         thread,
         ..
-    } = operation
+    }) = operation
     else {
         return Err(ModelError::new(
             "hole callout must reference a Hole or joint_holes feature",

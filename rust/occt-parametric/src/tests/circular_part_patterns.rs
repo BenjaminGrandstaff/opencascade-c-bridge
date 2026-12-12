@@ -107,12 +107,12 @@ fn circular_patterns_support_signed_partial_turns_and_reject_invalid_axes_counts
             VectorQuantity::scalars(0.0, 0.0, 0.0),
         ),
     ] {
-        if let FeatureOperation::CircularPattern {
+        if let FeatureOperation::CircularPattern(CircularPatternOperation {
             count: c,
             angle_step_radians: a,
             axis: n,
             ..
-        } = &mut d.family.features[2].operation
+        }) = &mut d.family.features[2].operation
         {
             *c = ScalarExpr::Literal(count);
             *a = ScalarExpr::Literal(angle);
@@ -121,12 +121,12 @@ fn circular_patterns_support_signed_partial_turns_and_reject_invalid_axes_counts
         assert!(part(&d).regenerate(&session).is_err());
         assert_eq!(session.shape_count().unwrap(), 0);
     }
-    if let FeatureOperation::CircularPattern {
+    if let FeatureOperation::CircularPattern(CircularPatternOperation {
         count,
         angle_step_radians,
         axis,
         ..
-    } = &mut d.family.features[2].operation
+    }) = &mut d.family.features[2].operation
     {
         *count = ScalarExpr::Literal(Quantity::scalar(3.0));
         *angle_step_radians = ScalarExpr::Literal(Quantity::scalar(-std::f64::consts::FRAC_PI_2));

@@ -29,36 +29,36 @@ pub(super) fn drilled_plate() -> FamilyDefinition {
     let mut definition = super::inspection::plate();
     let bore = |id: &str, x: f64| FeatureDefinition {
         id: id.into(),
-        operation: FeatureOperation::Cylinder {
+        operation: FeatureOperation::Cylinder(CylinderOperation {
             origin: at(x, 20.0, -1.0),
             axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
             radius: mm(5.0),
             height: mm(12.0),
-        },
+        }),
     };
     definition.features = vec![
         FeatureDefinition {
             id: "block".into(),
-            operation: FeatureOperation::Box {
+            operation: FeatureOperation::Box(BoxOperation {
                 origin: at(0.0, 0.0, 0.0),
                 size: at(60.0, 40.0, 10.0),
-            },
+            }),
         },
         bore("first_bore", 20.0),
         bore("second_bore", 40.0),
         FeatureDefinition {
             id: "drilled".into(),
-            operation: FeatureOperation::Cut {
+            operation: FeatureOperation::Cut(CutOperation {
                 object: "block".into(),
                 tool: "first_bore".into(),
-            },
+            }),
         },
         FeatureDefinition {
             id: "body".into(),
-            operation: FeatureOperation::Cut {
+            operation: FeatureOperation::Cut(CutOperation {
                 object: "drilled".into(),
                 tool: "second_bore".into(),
-            },
+            }),
         },
     ];
     let wall = |name: &str, x: f64| NamedReference {

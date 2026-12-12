@@ -61,7 +61,7 @@ pub(crate) fn place(
     shapes: &HashMap<String, Shape<'_>>,
     placements: &[NormalizedPlacement],
 ) -> Result<PlacedJoint, ModelError> {
-    let FeatureOperation::FastenedJoint {
+    let FeatureOperation::FastenedJoint(FastenedJointOperation {
         stack,
         positions,
         axis,
@@ -72,7 +72,7 @@ pub(crate) fn place(
         clearance,
         length,
         engagement,
-    } = operation
+    }) = operation
     else {
         return Err(ModelError::new("expected a fastened joint"));
     };
@@ -354,7 +354,10 @@ pub(super) fn holes<'session>(
         .get(joint)
         .ok_or_else(|| ModelError::new(format!("unknown joint '{joint}'")))?
         .operation;
-    if !matches!(operation, FeatureOperation::FastenedJoint { .. }) {
+    if !matches!(
+        operation,
+        FeatureOperation::FastenedJoint(FastenedJointOperation { .. })
+    ) {
         return Err(ModelError::new(format!(
             "'{joint}' is not a fastened joint"
         )));
@@ -428,7 +431,12 @@ impl PartInstanceFasteners for PartInstance<'_> {
             .definition
             .features
             .iter()
-            .filter(|f| matches!(f.operation, FeatureOperation::FastenedJoint { .. }))
+            .filter(|f| {
+                matches!(
+                    f.operation,
+                    FeatureOperation::FastenedJoint(FastenedJointOperation { .. })
+                )
+            })
             .collect();
         if joints.is_empty() {
             return Ok(Vec::new());
@@ -536,7 +544,9 @@ pub(crate) fn joint_threads(
     let tapped: Vec<(&str, &str)> = unmoved_ancestors(resolved.instance.definition, &output.output)
         .into_iter()
         .filter_map(|feature| match &feature.operation {
-            FeatureOperation::JointHoles { joint, input } => Some((joint.as_str(), input.as_str())),
+            FeatureOperation::JointHoles(JointHolesOperation { joint, input }) => {
+                Some((joint.as_str(), input.as_str()))
+            }
             _ => None,
         })
         .collect();
@@ -573,4 +583,38 @@ pub(crate) fn joint_threads(
         }
     }
     Ok(threads)
+}
+
+impl ExecuteOperation for FastenedJointOperation {
+    fn execute<'session>(
+        &self,
+        execution: &Execution<'_, 'session>,
+    ) -> Result<Shape<'session>, ModelError> {
+        let Execution {
+            session,
+            feature,
+            parameters,
+            shapes,
+            ..
+        } = *execution;
+        hardware(session, &feature.operation, parameters, shapes)
+    }
+}
+
+impl ExecuteOperation for JointHolesOperation {
+    fn execute<'session>(
+        &self,
+        execution: &Execution<'_, 'session>,
+    ) -> Result<Shape<'session>, ModelError> {
+        let JointHolesOperation { joint, input } = self;
+        let Execution {
+            session,
+            definitions,
+            parameters,
+            shapes,
+            ..
+        } = *execution;
+        holes(session, joint, input, parameters, shapes, definitions)
+            .map_err(|error| error.context(&format!("joint holes input '{input}'")))
+    }
 }

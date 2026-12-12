@@ -74,7 +74,7 @@ fn compound_rejects_empty_duplicate_oversized_and_missing_input_sets_without_lea
         vec!["missing".into()],
     ] {
         let mut document = document();
-        if let FeatureOperation::Compound { inputs: children } =
+        if let FeatureOperation::Compound(CompoundOperation { inputs: children }) =
             &mut document.family.features[10].operation
         {
             *children = inputs;

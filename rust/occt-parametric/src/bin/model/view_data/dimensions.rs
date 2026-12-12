@@ -9,12 +9,15 @@ pub(super) fn helix_route<'a>(
 ) -> Option<(&'a str, &'a FeatureOperation)> {
     let feature = part.definition.features.iter().find(|f| f.id == output)?;
     match &feature.operation {
-        FeatureOperation::Helix { .. } => Some((&feature.id, &feature.operation)),
-        FeatureOperation::Sweep { path, .. } => part
+        FeatureOperation::Helix(HelixOperation { .. }) => Some((&feature.id, &feature.operation)),
+        FeatureOperation::Sweep(SweepOperation { path, .. }) => part
             .definition
             .features
             .iter()
-            .find(|f| f.id == *path && matches!(f.operation, FeatureOperation::Helix { .. }))
+            .find(|f| {
+                f.id == *path
+                    && matches!(f.operation, FeatureOperation::Helix(HelixOperation { .. }))
+            })
             .map(|f| (f.id.as_str(), &f.operation)),
         _ => None,
     }
@@ -24,7 +27,7 @@ pub(crate) fn helix_samples(
     operation: &FeatureOperation,
     parameters: &HashMap<String, ParameterValue>,
 ) -> Result<usize, Failure> {
-    let FeatureOperation::Helix { turns, .. } = operation else {
+    let FeatureOperation::Helix(HelixOperation { turns, .. }) = operation else {
         return Ok(32);
     };
     let turns = turns.evaluate(parameters).stage("visualization")?.value;
@@ -47,13 +50,13 @@ pub(super) fn revolve_dimension(
     annotations: &mut Vec<Value>,
     budget: &mut Budget,
 ) -> Result<(), Failure> {
-    let FeatureOperation::Revolve {
+    let FeatureOperation::Revolve(RevolveOperation {
         input,
         origin,
         axis,
         angle_radians,
         extent,
-    } = &feature.operation
+    }) = &feature.operation
     else {
         return Ok(());
     };
@@ -170,7 +173,7 @@ pub(super) fn helix_dimensions(
     parameters: &HashMap<String, ParameterValue>,
     annotations: &mut Vec<Value>,
 ) -> Result<(), Failure> {
-    let FeatureOperation::Helix {
+    let FeatureOperation::Helix(HelixOperation {
         origin,
         axis,
         radius,
@@ -178,7 +181,7 @@ pub(super) fn helix_dimensions(
         turns,
         left_handed,
         ..
-    } = operation
+    }) = operation
     else {
         return Ok(());
     };
@@ -312,8 +315,10 @@ pub(super) fn primitive_dimensions(
             Ok(())
         };
     match &feature.operation {
-        FeatureOperation::Hole { .. } => hole_dimensions(feature, parameters, annotations)?,
-        FeatureOperation::Box { origin, size } => {
+        FeatureOperation::Hole(HoleOperation { .. }) => {
+            hole_dimensions(feature, parameters, annotations)?
+        }
+        FeatureOperation::Box(BoxOperation { origin, size }) => {
             let a = vec(origin)?;
             let lengths = vec(size)?;
             let parameter_names = names(&serde_json::to_value(size).stage("visualization")?);
@@ -345,24 +350,24 @@ pub(super) fn primitive_dimensions(
                 );
             }
         }
-        FeatureOperation::Sphere { center, radius } => {
+        FeatureOperation::Sphere(SphereOperation { center, radius }) => {
             let a = vec(center)?;
             let r = radius.evaluate(parameters).stage("visualization")?.value;
             add("R", radius, a, [a[0] + r, a[1], a[2]])?;
         }
-        FeatureOperation::Cylinder {
+        FeatureOperation::Cylinder(CylinderOperation {
             origin,
             axis,
             radius,
             height,
-        }
-        | FeatureOperation::Cone {
+        })
+        | FeatureOperation::Cone(ConeOperation {
             origin,
             axis,
             base_radius: radius,
             height,
             ..
-        } => {
+        }) => {
             let a = vec(origin)?;
             let axis = vec(axis)?;
             let scale = axis.into_iter().map(f64::abs).fold(0.0, f64::max);
@@ -398,14 +403,14 @@ fn hole_dimensions(
     parameters: &HashMap<String, ParameterValue>,
     annotations: &mut Vec<Value>,
 ) -> Result<(), Failure> {
-    let FeatureOperation::Hole {
+    let FeatureOperation::Hole(HoleOperation {
         position,
         axis,
         diameter,
         extent,
         bottom,
         ..
-    } = &feature.operation
+    }) = &feature.operation
     else {
         unreachable!()
     };

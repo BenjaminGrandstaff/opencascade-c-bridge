@@ -21,7 +21,7 @@ fn fixture() -> (ModelDocument, DrawingDefinition) {
         datums: vec![],
         features: vec![FeatureDefinition {
             id: "body".into(),
-            operation: FeatureOperation::Box {
+            operation: FeatureOperation::Box(BoxOperation {
                 origin: VectorExpr::Literal(VectorQuantity::lengths(
                     0.0,
                     0.0,
@@ -34,7 +34,7 @@ fn fixture() -> (ModelDocument, DrawingDefinition) {
                     30.0,
                     LengthUnit::Millimeter,
                 )),
-            },
+            }),
         }],
     };
     for (id, x, y) in [("center", 0.0, 0.0), ("x", 5.0, 0.0), ("y", 0.0, 5.0)] {
@@ -248,7 +248,7 @@ fn main() {
     let mut hole_document = document.clone();
     hole_document.family.features.push(FeatureDefinition {
         id: "hole".into(),
-        operation: FeatureOperation::Hole {
+        operation: FeatureOperation::Hole(HoleOperation {
             bottom: HoleBottom::Flat,
             input: "body".into(),
             position: VectorExpr::Literal(VectorQuantity::lengths(
@@ -262,7 +262,7 @@ fn main() {
             extent: HoleExtent::ThroughAll,
             finish: HoleFinish::Plain,
             thread: None,
-        },
+        }),
     });
     let hole_graph = hole_document.instance_graph().unwrap();
     annotated.views[0].outputs[0].output = "hole".into();
@@ -975,11 +975,11 @@ fn exact_spline_details(document: &ModelDocument, template: &DrawingDefinition) 
     };
     family.features = vec![FeatureDefinition {
         id: "body".into(),
-        operation: FeatureOperation::Loft {
+        operation: FeatureOperation::Loft(LoftOperation {
             sections: vec![section(0.0), section(30.0)],
             smooth: true,
             ruled: true,
-        },
+        }),
     }];
     let mut graph = InstanceGraph::new(&family);
     graph.add_base("part", HashMap::new(), "bench").unwrap();
@@ -1042,7 +1042,7 @@ fn exact_curved_hatches(document: &ModelDocument, template: &DrawingDefinition) 
     let mut family = document.family.clone();
     family.features = vec![FeatureDefinition {
         id: "body".into(),
-        operation: FeatureOperation::Cylinder {
+        operation: FeatureOperation::Cylinder(CylinderOperation {
             origin: VectorExpr::Literal(VectorQuantity::lengths(
                 0.0,
                 0.0,
@@ -1052,7 +1052,7 @@ fn exact_curved_hatches(document: &ModelDocument, template: &DrawingDefinition) 
             axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
             radius: ScalarExpr::Literal(Quantity::length(5.0, LengthUnit::Millimeter)),
             height: ScalarExpr::Literal(Quantity::length(30.0, LengthUnit::Millimeter)),
-        },
+        }),
     }];
     let mut graph = InstanceGraph::new(&family);
     graph.add_base("part", HashMap::new(), "bench").unwrap();

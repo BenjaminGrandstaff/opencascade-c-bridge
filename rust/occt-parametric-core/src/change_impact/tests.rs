@@ -23,7 +23,7 @@ fn family() -> FamilyDefinition {
         features: vec![
             FeatureDefinition {
                 id: "body".into(),
-                operation: FeatureOperation::Box {
+                operation: FeatureOperation::Box(BoxOperation {
                     origin: VectorExpr::Literal(VectorQuantity::lengths(
                         0.0,
                         0.0,
@@ -35,11 +35,11 @@ fn family() -> FamilyDefinition {
                         y: ScalarExpr::Literal(Quantity::length(10.0, LengthUnit::Millimeter)),
                         z: ScalarExpr::Literal(Quantity::length(10.0, LengthUnit::Millimeter)),
                     },
-                },
+                }),
             },
             FeatureDefinition {
                 id: "placed".into(),
-                operation: FeatureOperation::Translate {
+                operation: FeatureOperation::Translate(TranslateOperation {
                     input: "body".into(),
                     offset: VectorExpr::Literal(VectorQuantity::lengths(
                         1.0,
@@ -47,7 +47,7 @@ fn family() -> FamilyDefinition {
                         0.0,
                         LengthUnit::Millimeter,
                     )),
-                },
+                }),
             },
         ],
     }
@@ -252,7 +252,9 @@ fn additions_removals_dependency_edits_and_invalid_documents_are_reported() {
         frame: None,
         provenance: "test".into(),
     });
-    if let FeatureOperation::Translate { offset, .. } = &mut after.family.features[1].operation {
+    if let FeatureOperation::Translate(TranslateOperation { offset, .. }) =
+        &mut after.family.features[1].operation
+    {
         *offset = VectorExpr::Literal(VectorQuantity::lengths(
             2.0,
             0.0,
@@ -288,7 +290,7 @@ fn additions_removals_dependency_edits_and_invalid_documents_are_reported() {
             .features,
         ["placed"]
     );
-    after.family.features[1].operation = FeatureOperation::Translate {
+    after.family.features[1].operation = FeatureOperation::Translate(TranslateOperation {
         input: "missing".into(),
         offset: VectorExpr::Literal(VectorQuantity::lengths(
             0.0,
@@ -296,7 +298,7 @@ fn additions_removals_dependency_edits_and_invalid_documents_are_reported() {
             0.0,
             LengthUnit::Millimeter,
         )),
-    };
+    });
     assert!(before.change_impact(&after).is_err());
 }
 

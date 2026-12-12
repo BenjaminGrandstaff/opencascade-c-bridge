@@ -37,43 +37,43 @@ fn tray_family(unified: bool) -> FamilyDefinition {
     family.features = vec![
         FeatureDefinition {
             id: "round".into(),
-            operation: FeatureOperation::Cylinder {
+            operation: FeatureOperation::Cylinder(CylinderOperation {
                 origin: mm(0.0, 0.0, 0.0),
                 axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
                 radius: length(5.0),
                 height: length(5.0),
-            },
+            }),
         },
         FeatureDefinition {
             id: "block".into(),
-            operation: FeatureOperation::Box {
+            operation: FeatureOperation::Box(BoxOperation {
                 origin: mm(0.0, -5.0, 0.0),
                 size: mm(20.0, 10.0, 5.0),
-            },
+            }),
         },
         FeatureDefinition {
             id: "stadium".into(),
-            operation: FeatureOperation::Fuse {
+            operation: FeatureOperation::Fuse(FuseOperation {
                 left: "round".into(),
                 right: "block".into(),
-            },
+            }),
         },
         FeatureDefinition {
             id: "merged".into(),
-            operation: FeatureOperation::Unify {
+            operation: FeatureOperation::Unify(UnifyOperation {
                 input: "stadium".into(),
                 linear_tolerance: length(1e-7),
                 angular_tolerance: ScalarExpr::Parameter("angle".into()),
-            },
+            }),
         },
         FeatureDefinition {
             id: "tray".into(),
-            operation: FeatureOperation::Hollow {
+            operation: FeatureOperation::Hollow(HollowOperation {
                 input: if unified { "merged" } else { "stadium" }.into(),
                 faces: vec![block_top()],
                 thickness: length(-1.0),
                 tolerance: length(1e-4),
-            },
+            }),
         },
     ];
     family

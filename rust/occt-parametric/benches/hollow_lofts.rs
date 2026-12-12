@@ -68,7 +68,7 @@ fn main() {
             track.push(id.clone());
             document.family.features.push(FeatureDefinition {
                 id,
-                operation: FeatureOperation::Translate {
+                operation: FeatureOperation::Translate(TranslateOperation {
                     input: input.into(),
                     offset: VectorExpr::Literal(VectorQuantity::lengths(
                         (index % 10) as f64 * 2.0 - 9.0,
@@ -76,12 +76,12 @@ fn main() {
                         0.0,
                         LengthUnit::Millimeter,
                     )),
-                },
+                }),
             });
         }
         holes.push(track);
     }
-    let FeatureOperation::ProfileLoft { holes: tracks, .. } =
+    let FeatureOperation::ProfileLoft(ProfileLoftOperation { holes: tracks, .. }) =
         &mut document.family.features[0].operation
     else {
         panic!()

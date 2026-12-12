@@ -28,7 +28,7 @@ fn main() {
         constraints: vec![],
         features: vec![FeatureDefinition {
             id: "body".into(),
-            operation: FeatureOperation::Box {
+            operation: FeatureOperation::Box(BoxOperation {
                 origin: VectorExpr::Literal(vector(0.0)),
                 size: VectorExpr::Literal(VectorQuantity::lengths(
                     1.0,
@@ -36,7 +36,7 @@ fn main() {
                     1.0,
                     LengthUnit::Millimeter,
                 )),
-            },
+            }),
         }],
         requirements: vec![],
         datums: vec![

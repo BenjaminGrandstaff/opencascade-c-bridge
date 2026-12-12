@@ -51,39 +51,39 @@ pub(crate) fn exact_wall_case() -> Outcome {
         || {
             let pattern = |id: &str, input: &str, step: (f64, f64, f64)| FeatureDefinition {
                 id: id.into(),
-                operation: FeatureOperation::LinearPattern {
+                operation: FeatureOperation::LinearPattern(LinearPatternOperation {
                     skip: Vec::new(),
                     input: input.into(),
                     step: at(step.0, step.1, step.2),
                     count: ScalarExpr::Literal(Quantity::scalar(20.0)),
-                },
+                }),
             };
             let definition = family(
                 vec![
                     FeatureDefinition {
                         id: "plate".into(),
-                        operation: FeatureOperation::Box {
+                        operation: FeatureOperation::Box(BoxOperation {
                             origin: at(0.0, 0.0, 0.0),
                             size: at(100.0, 100.0, 5.0),
-                        },
+                        }),
                     },
                     FeatureDefinition {
                         id: "hole".into(),
-                        operation: FeatureOperation::Cylinder {
+                        operation: FeatureOperation::Cylinder(CylinderOperation {
                             origin: at(2.5, 2.5, -1.0),
                             axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
                             radius: mm(1.0),
                             height: mm(7.0),
-                        },
+                        }),
                     },
                     pattern("row", "hole", (5.0, 0.0, 0.0)),
                     pattern("holes", "row", (0.0, 5.0, 0.0)),
                     FeatureDefinition {
                         id: "web".into(),
-                        operation: FeatureOperation::Cut {
+                        operation: FeatureOperation::Cut(CutOperation {
                             object: "plate".into(),
                             tool: "holes".into(),
-                        },
+                        }),
                     },
                 ],
                 vec![Requirement {
@@ -181,21 +181,21 @@ pub(crate) fn standard_parts_case() -> Outcome {
                     let kind = kinds[k % 4];
                     FeatureDefinition {
                         id: format!("part-{k}"),
-                        operation: FeatureOperation::StandardPart {
+                        operation: FeatureOperation::StandardPart(StandardPartOperation {
                             part: kind,
                             nominal_diameter: mm(kind.sizes()[(k / 4) % kind.sizes().len()]),
                             length: kind.takes_length().then(|| mm(40.0)),
                             origin: at(50.0 * (k % 20) as f64, 50.0 * (k / 20) as f64, 0.0),
                             axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
-                        },
+                        }),
                     }
                 })
                 .collect();
             features.push(FeatureDefinition {
                 id: "all".into(),
-                operation: FeatureOperation::Compound {
+                operation: FeatureOperation::Compound(CompoundOperation {
                     inputs: (0..200).map(|k| format!("part-{k}")).collect(),
-                },
+                }),
             });
             let definition = family(
                 features,

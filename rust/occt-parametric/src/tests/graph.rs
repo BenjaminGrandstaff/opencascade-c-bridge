@@ -115,7 +115,7 @@ fn one_graph_regenerates_and_round_trips_multiple_families() {
     secondary.id = "MarkedBlockFamily".into();
     secondary.features.push(FeatureDefinition {
         id: "marker".into(),
-        operation: FeatureOperation::Cylinder {
+        operation: FeatureOperation::Cylinder(CylinderOperation {
             origin: VectorExpr::Literal(VectorQuantity::lengths(
                 50.0,
                 0.0,
@@ -125,7 +125,7 @@ fn one_graph_regenerates_and_round_trips_multiple_families() {
             axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
             radius: ScalarExpr::Literal(Quantity::length(2.0, LengthUnit::Millimeter)),
             height: ScalarExpr::Literal(Quantity::length(5.0, LengthUnit::Millimeter)),
-        },
+        }),
     });
 
     let mut graph = InstanceGraph::new(&primary);

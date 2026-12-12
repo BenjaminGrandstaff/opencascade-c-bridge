@@ -180,9 +180,9 @@ impl PartInstanceSupport for PartInstance<'_> {
         let mut planes = HashMap::new();
         for feature in &self.definition.features {
             let sketch = match &feature.operation {
-                FeatureOperation::SketchFace { sketch }
-                | FeatureOperation::SketchWire { sketch }
-                | FeatureOperation::SketchOpenWire { sketch }
+                FeatureOperation::SketchFace(SketchFaceOperation { sketch })
+                | FeatureOperation::SketchWire(SketchWireOperation { sketch })
+                | FeatureOperation::SketchOpenWire(SketchOpenWireOperation { sketch })
                     if sketch.face_support.is_some() =>
                 {
                     sketch

@@ -61,10 +61,10 @@ fn slice_planes_follow_nested_rotated_frames_far_from_origin_and_reject_shells()
     let mut definition = family_with_datums();
     definition.features.push(FeatureDefinition {
         id: "shell".into(),
-        operation: FeatureOperation::Sew {
+        operation: FeatureOperation::Sew(SewOperation {
             inputs: vec!["body".into()],
             tolerance: ScalarExpr::Literal(Quantity::length(1e-6, LengthUnit::Millimeter)),
-        },
+        }),
     });
     let mut graph = InstanceGraph::new(&definition);
     graph.add_base("part", HashMap::new(), "test").unwrap();
@@ -131,11 +131,11 @@ fn slices_export_only_swept_section_geometry_and_handle_root_tip_and_empty_plane
     };
     family.features = vec![FeatureDefinition {
         id: "loft".into(),
-        operation: FeatureOperation::Loft {
+        operation: FeatureOperation::Loft(LoftOperation {
             sections: vec![section(0.0, 0.0, 10.0), section(10.0, 20.0, 4.0)],
             smooth: false,
             ruled: true,
-        },
+        }),
     }];
     let mut graph = InstanceGraph::new(&family);
     graph.add_base("part", HashMap::new(), "test").unwrap();
@@ -195,7 +195,7 @@ fn slices_retain_hole_boundaries_persist_in_current_schema_and_honor_vertex_budg
     family.requirements.clear();
     family.features.push(FeatureDefinition {
         id: "hole".into(),
-        operation: FeatureOperation::Cylinder {
+        operation: FeatureOperation::Cylinder(CylinderOperation {
             origin: VectorExpr::Literal(VectorQuantity::lengths(
                 5.0,
                 10.0,
@@ -205,14 +205,14 @@ fn slices_retain_hole_boundaries_persist_in_current_schema_and_honor_vertex_budg
             axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
             radius: ScalarExpr::Literal(Quantity::length(2.0, LengthUnit::Millimeter)),
             height: ScalarExpr::Literal(Quantity::length(40.0, LengthUnit::Millimeter)),
-        },
+        }),
     });
     family.features.push(FeatureDefinition {
         id: "drilled".into(),
-        operation: FeatureOperation::Cut {
+        operation: FeatureOperation::Cut(CutOperation {
             object: "body".into(),
             tool: "hole".into(),
-        },
+        }),
     });
     let mut graph = InstanceGraph::new(&family);
     graph.add_base("part", HashMap::new(), "test").unwrap();

@@ -168,7 +168,10 @@ pub fn fastened_joints(
         if !seen.insert(id) {
             continue;
         }
-        if matches!(feature.operation, FeatureOperation::FastenedJoint { .. }) {
+        if matches!(
+            feature.operation,
+            FeatureOperation::FastenedJoint(FastenedJointOperation { .. })
+        ) {
             used.insert(id);
         }
         pending.extend(feature.operation.dependencies());

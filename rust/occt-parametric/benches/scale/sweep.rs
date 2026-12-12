@@ -101,22 +101,22 @@ pub(crate) fn sweep_case() -> Outcome {
             definition.features = vec![
                 FeatureDefinition {
                     id: "profile".into(),
-                    operation: FeatureOperation::SketchFace {
+                    operation: FeatureOperation::SketchFace(SketchFaceOperation {
                         sketch: Box::new(profile),
-                    },
+                    }),
                 },
                 FeatureDefinition {
                     id: "path".into(),
-                    operation: FeatureOperation::SketchOpenWire {
+                    operation: FeatureOperation::SketchOpenWire(SketchOpenWireOperation {
                         sketch: Box::new(path),
-                    },
+                    }),
                 },
             ];
             definition
                 .features
                 .extend((0..COUNT).map(|index| FeatureDefinition {
                     id: format!("pipe-{index}"),
-                    operation: FeatureOperation::Sweep {
+                    operation: FeatureOperation::Sweep(SweepOperation {
                         profile: "profile".into(),
                         path: "path".into(),
                         orientation: SweepOrientation::CorrectedFrenet,
@@ -124,7 +124,7 @@ pub(crate) fn sweep_case() -> Outcome {
                         scale: None,
                         guide: None,
                         sections: Vec::new(),
-                    },
+                    }),
                 }));
             let mut part = PartInstance {
                 id: "part".into(),
@@ -203,9 +203,9 @@ pub(crate) fn advanced_sweep_case() -> Outcome {
             for index in 1..COUNT {
                 let mut duct = template.clone();
                 duct.id = format!("duct-{index}");
-                if let FeatureOperation::Sweep {
+                if let FeatureOperation::Sweep(SweepOperation {
                     twist: Some(twist), ..
-                } = &mut duct.operation
+                }) = &mut duct.operation
                 {
                     // Quarter turns keep every duct's volume the same.
                     twist.angle_radians = ScalarExpr::Literal(Quantity::scalar(

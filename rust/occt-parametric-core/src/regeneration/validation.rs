@@ -56,22 +56,22 @@ pub fn validate_definition(definition: &FamilyDefinition) -> Result<(), ModelErr
             }
         }
         match &feature.operation {
-            FeatureOperation::SketchFace { sketch }
-            | FeatureOperation::SketchWire { sketch }
-            | FeatureOperation::SketchOpenWire { sketch } => {
+            FeatureOperation::SketchFace(SketchFaceOperation { sketch })
+            | FeatureOperation::SketchWire(SketchWireOperation { sketch })
+            | FeatureOperation::SketchOpenWire(SketchOpenWireOperation { sketch }) => {
                 sketch
                     .validate_structure()
                     .map_err(|error| error.in_feature(&feature.id))?;
                 sketch_datum(&datums, &feature.operation)
                     .map_err(|error| error.in_feature(&feature.id))?;
             }
-            FeatureOperation::Sew { inputs, .. } if inputs.is_empty() => {
+            FeatureOperation::Sew(SewOperation { inputs, .. }) if inputs.is_empty() => {
                 return Err(ModelError::new(format!(
                     "feature '{}' requires at least one sewing input",
                     feature.id
                 )));
             }
-            FeatureOperation::MakeSolid { shells } if shells.is_empty() => {
+            FeatureOperation::MakeSolid(MakeSolidOperation { shells }) if shells.is_empty() => {
                 return Err(ModelError::new(format!(
                     "feature '{}' requires at least one shell input",
                     feature.id

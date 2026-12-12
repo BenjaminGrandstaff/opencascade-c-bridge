@@ -4253,26 +4253,26 @@ fn solid_plate() -> FamilyDefinition {
     definition.features = vec![
         FeatureDefinition {
             id: "block".into(),
-            operation: FeatureOperation::Box {
+            operation: FeatureOperation::Box(BoxOperation {
                 origin: at(0.0, 0.0, 0.0),
                 size: at(60.0, 40.0, 10.0),
-            },
+            }),
         },
         FeatureDefinition {
             id: "bore".into(),
-            operation: FeatureOperation::Cylinder {
+            operation: FeatureOperation::Cylinder(CylinderOperation {
                 origin: at(HOLE[0], HOLE[1], -1.0),
                 axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
                 radius: mm(5.0),
                 height: mm(12.0),
-            },
+            }),
         },
         FeatureDefinition {
             id: "body".into(),
-            operation: FeatureOperation::Cut {
+            operation: FeatureOperation::Cut(CutOperation {
                 object: "block".into(),
                 tool: "bore".into(),
-            },
+            }),
         },
     ];
     definition.references = vec![
@@ -4705,7 +4705,7 @@ fn tapped_plate() -> FamilyDefinition {
     let mm = |value: f64| ScalarExpr::Literal(Quantity::length(value, LengthUnit::Millimeter));
     definition.features.push(FeatureDefinition {
         id: "tapped".into(),
-        operation: FeatureOperation::Hole {
+        operation: FeatureOperation::Hole(HoleOperation {
             input: "body".into(),
             position: VectorExpr::Literal(VectorQuantity::lengths(
                 10.0,
@@ -4732,7 +4732,7 @@ fn tapped_plate() -> FamilyDefinition {
                     strength: None,
                 }),
             })),
-        },
+        }),
     });
     definition
 }

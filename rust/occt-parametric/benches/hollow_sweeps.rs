@@ -65,12 +65,14 @@ fn main() {
                 ParameterValue::Scalar(Quantity::length(0.4, LengthUnit::Millimeter));
         }
     }
-    let FeatureOperation::Sweep { orientation, .. } = &mut document.family.features[0].operation
+    let FeatureOperation::Sweep(SweepOperation { orientation, .. }) =
+        &mut document.family.features[0].operation
     else {
         panic!()
     };
     *orientation = SweepOrientation::Fixed;
-    let FeatureOperation::SketchOpenWire { sketch } = &mut document.family.features[4].operation
+    let FeatureOperation::SketchOpenWire(SketchOpenWireOperation { sketch }) =
+        &mut document.family.features[4].operation
     else {
         panic!()
     };
@@ -82,7 +84,7 @@ fn main() {
         holes.push(id.clone());
         document.family.features.push(FeatureDefinition {
             id,
-            operation: FeatureOperation::Translate {
+            operation: FeatureOperation::Translate(TranslateOperation {
                 input: "inner".into(),
                 offset: VectorExpr::Literal(VectorQuantity::lengths(
                     0.0,
@@ -90,13 +92,13 @@ fn main() {
                     (index / 10) as f64 * 2.0 - 9.0,
                     LengthUnit::Millimeter,
                 )),
-            },
+            }),
         });
     }
-    document.family.features[1].operation = FeatureOperation::PlanarRegion {
+    document.family.features[1].operation = FeatureOperation::PlanarRegion(PlanarRegionOperation {
         outer: "outer".into(),
         holes,
-    };
+    });
     let start = Instant::now();
     let generated = part(&document).regenerate(&session).unwrap();
     let body = generated.shape("body").unwrap();

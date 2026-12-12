@@ -428,7 +428,9 @@ fn periodic_spline_points_keep_parameter_positions_through_native_refinement() {
     ))
     .unwrap();
     let document = ModelDocument::from_json(&request["model"].to_string()).unwrap();
-    let FeatureOperation::SketchFace { sketch } = &document.family.features[0].operation else {
+    let FeatureOperation::SketchFace(SketchFaceOperation { sketch }) =
+        &document.family.features[0].operation
+    else {
         panic!("sketch")
     };
     let mut parameters = document

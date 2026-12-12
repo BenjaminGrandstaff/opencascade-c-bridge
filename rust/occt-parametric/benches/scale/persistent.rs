@@ -23,16 +23,16 @@ pub(crate) fn persistent_chain_case() -> Outcome {
             definition.parameters.clear();
             definition.features = vec![FeatureDefinition {
                 id: "plate".into(),
-                operation: FeatureOperation::Box {
+                operation: FeatureOperation::Box(BoxOperation {
                     origin: at(0.0, 0.0, 0.0),
                     size: at(210.0, 210.0, 10.0),
-                },
+                }),
             }];
             for index in 0..HOLES {
                 let (row, column) = ((index / 10) as f64, (index % 10) as f64);
                 definition.features.push(FeatureDefinition {
                     id: format!("hole-{index}"),
-                    operation: FeatureOperation::Hole {
+                    operation: FeatureOperation::Hole(HoleOperation {
                         bottom: HoleBottom::Flat,
                         input: if index == 0 {
                             "plate".into()
@@ -48,7 +48,7 @@ pub(crate) fn persistent_chain_case() -> Outcome {
                         extent: HoleExtent::ThroughAll,
                         finish: HoleFinish::Plain,
                         thread: None,
-                    },
+                    }),
                 });
             }
             let top_edges = EdgeSelector::AtExtreme {
@@ -58,14 +58,14 @@ pub(crate) fn persistent_chain_case() -> Outcome {
             };
             definition.features.push(FeatureDefinition {
                 id: "eased".into(),
-                operation: FeatureOperation::Chamfer {
+                operation: FeatureOperation::Chamfer(ChamferOperation {
                     input: format!("hole-{}", HOLES - 1),
                     edges: vec![EdgeSelector::Persistent {
                         feature: "plate".into(),
                         select: Box::new(top_edges),
                     }],
                     distance: ScalarExpr::Literal(Quantity::length(1.0, LengthUnit::Millimeter)),
-                },
+                }),
             });
             let part = PartInstance {
                 id: "part".into(),
@@ -138,21 +138,21 @@ pub(crate) fn named_reference_case() -> Outcome {
             for index in 0..PARTS {
                 definition.features.push(FeatureDefinition {
                     id: format!("box-{index}"),
-                    operation: FeatureOperation::Box {
+                    operation: FeatureOperation::Box(BoxOperation {
                         origin: at(20.0 * index as f64, 0.0, 0.0),
                         size: at(10.0, 10.0, 10.0),
-                    },
+                    }),
                 });
                 definition.features.push(FeatureDefinition {
                     id: format!("eased-{index}"),
-                    operation: FeatureOperation::Fillet {
+                    operation: FeatureOperation::Fillet(FilletOperation {
                         input: format!("box-{index}"),
                         edges: vec![EdgeSelector::Named(format!(
                             "top-{}",
                             DECLARED - PARTS + index
                         ))],
                         radius: ScalarExpr::Literal(Quantity::length(1.0, LengthUnit::Millimeter)),
-                    },
+                    }),
                 });
             }
             let part = PartInstance {
@@ -205,16 +205,16 @@ pub(crate) fn feature_colors_case() -> Outcome {
         definition.parameters.clear();
         definition.features = vec![FeatureDefinition {
             id: "plate".into(),
-            operation: FeatureOperation::Box {
+            operation: FeatureOperation::Box(BoxOperation {
                 origin: at(0.0, 0.0, 0.0),
                 size: at(210.0, 210.0, 10.0),
-            },
+            }),
         }];
         for index in 0..HOLES {
             let (row, column) = ((index / 10) as f64, (index % 10) as f64);
             definition.features.push(FeatureDefinition {
                 id: format!("hole-{index}"),
-                operation: FeatureOperation::Hole {
+                operation: FeatureOperation::Hole(HoleOperation {
                     bottom: HoleBottom::Flat,
                     input: if index == 0 {
                         "plate".into()
@@ -227,7 +227,7 @@ pub(crate) fn feature_colors_case() -> Outcome {
                     extent: HoleExtent::ThroughAll,
                     finish: HoleFinish::Plain,
                     thread: None,
-                },
+                }),
             });
             if colored {
                 definition

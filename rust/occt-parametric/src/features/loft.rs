@@ -78,14 +78,14 @@ impl GeneratedResult<'_> {
         operation: &FeatureOperation,
         parameters: &HashMap<String, ParameterValue>,
     ) -> Result<Vec<ResolvedLoftProfileSeam>, ModelError> {
-        let FeatureOperation::ProfileLoft {
+        let FeatureOperation::ProfileLoft(ProfileLoftOperation {
             profiles,
             holes,
             ruled,
             start_constraint,
             end_constraint,
             correspondence,
-        } = operation
+        }) = operation
         else {
             return Ok(Vec::new());
         };
@@ -137,12 +137,12 @@ impl GeneratedResult<'_> {
         operation: &FeatureOperation,
         parameters: &HashMap<String, ParameterValue>,
     ) -> Result<Vec<ResolvedLoftEndTangent>, ModelError> {
-        let FeatureOperation::ProfileLoft {
+        let FeatureOperation::ProfileLoft(ProfileLoftOperation {
             profiles,
             start_constraint,
             end_constraint,
             ..
-        } = operation
+        }) = operation
         else {
             return Ok(Vec::new());
         };
@@ -752,5 +752,70 @@ mod normal_tests {
             )
             .is_err()
         );
+    }
+}
+
+impl ExecuteOperation for LoftOperation {
+    fn execute<'session>(
+        &self,
+        execution: &Execution<'_, 'session>,
+    ) -> Result<Shape<'session>, ModelError> {
+        let LoftOperation {
+            sections,
+            smooth,
+            ruled,
+        } = self;
+        let Execution {
+            session,
+            parameters,
+            ..
+        } = *execution;
+        execute(session, sections, *smooth, *ruled, parameters)
+    }
+}
+
+impl ExecuteOperation for ProfileLoftOperation {
+    fn execute<'session>(
+        &self,
+        execution: &Execution<'_, 'session>,
+    ) -> Result<Shape<'session>, ModelError> {
+        let ProfileLoftOperation {
+            profiles,
+            holes,
+            ruled,
+            start_constraint,
+            end_constraint,
+            correspondence,
+        } = self;
+        let Execution {
+            session,
+            parameters,
+            shapes,
+            ..
+        } = *execution;
+        execute_profiles_constrained(
+            session,
+            profiles,
+            holes,
+            *ruled,
+            shapes,
+            &resolve_correspondence(correspondence, parameters)?,
+            end_derivative(
+                session,
+                profiles,
+                shapes,
+                parameters,
+                start_constraint.as_deref(),
+                false,
+            )?,
+            end_derivative(
+                session,
+                profiles,
+                shapes,
+                parameters,
+                end_constraint.as_deref(),
+                true,
+            )?,
+        )
     }
 }

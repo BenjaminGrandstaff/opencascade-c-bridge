@@ -5,12 +5,14 @@ use super::*;
 
 pub mod features;
 pub mod history;
+pub mod operations;
 pub(crate) mod parameters;
 pub(crate) mod requirements;
 pub mod selectors;
 
 pub use features::*;
 pub use history::*;
+pub use operations::*;
 mod branches;
 pub use branches::*;
 pub use parameters::*;
@@ -144,9 +146,9 @@ pub fn dependencies_with_references<'a>(
             reference.target.dependencies(&mut dependencies);
         }
     }
-    if let FeatureOperation::SketchFace { sketch }
-    | FeatureOperation::SketchWire { sketch }
-    | FeatureOperation::SketchOpenWire { sketch } = &feature.operation
+    if let FeatureOperation::SketchFace(SketchFaceOperation { sketch })
+    | FeatureOperation::SketchWire(SketchWireOperation { sketch })
+    | FeatureOperation::SketchOpenWire(SketchOpenWireOperation { sketch }) = &feature.operation
         && let Some(id) = &sketch.datum_plane
     {
         datum_dependencies(datums, references, id, &mut dependencies);

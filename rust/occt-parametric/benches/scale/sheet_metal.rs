@@ -56,17 +56,17 @@ pub(crate) fn sheet_case() -> Outcome {
             for index in 0..1000 {
                 definition.features.push(FeatureDefinition {
                     id: format!("folded-{index}"),
-                    operation: FeatureOperation::SheetMetal {
+                    operation: FeatureOperation::SheetMetal(SheetMetalOperation {
                         definition: Box::new(sheet.clone()),
-                    },
+                    }),
                 });
                 definition.features.push(FeatureDefinition {
                     id: format!("flat-{index}"),
-                    operation: FeatureOperation::SheetMetalFlat {
+                    operation: FeatureOperation::SheetMetalFlat(SheetMetalFlatOperation {
                         input: format!("folded-{index}"),
                         neutral_factor: ScalarExpr::Literal(Quantity::scalar(0.5)),
                         bend_table: None,
-                    },
+                    }),
                 });
             }
             let mut part = PartInstance {
@@ -166,17 +166,17 @@ pub(crate) fn cutout_case() -> Outcome {
             definition.features = vec![
                 FeatureDefinition {
                     id: "folded".into(),
-                    operation: FeatureOperation::SheetMetal {
+                    operation: FeatureOperation::SheetMetal(SheetMetalOperation {
                         definition: Box::new(sheet),
-                    },
+                    }),
                 },
                 FeatureDefinition {
                     id: "flat".into(),
-                    operation: FeatureOperation::SheetMetalFlat {
+                    operation: FeatureOperation::SheetMetalFlat(SheetMetalFlatOperation {
                         input: "folded".into(),
                         neutral_factor: ScalarExpr::Literal(Quantity::scalar(0.5)),
                         bend_table: None,
-                    },
+                    }),
                 },
             ];
             definition.datums.clear();
@@ -404,17 +404,17 @@ pub(crate) fn edge_flange_case() -> Outcome {
             for index in 0..COUNT {
                 definition.features.push(FeatureDefinition {
                     id: format!("folded-{index}"),
-                    operation: FeatureOperation::SheetMetal {
+                    operation: FeatureOperation::SheetMetal(SheetMetalOperation {
                         definition: Box::new(sheet.clone()),
-                    },
+                    }),
                 });
                 definition.features.push(FeatureDefinition {
                     id: format!("flat-{index}"),
-                    operation: FeatureOperation::SheetMetalFlat {
+                    operation: FeatureOperation::SheetMetalFlat(SheetMetalFlatOperation {
                         input: format!("folded-{index}"),
                         neutral_factor: ScalarExpr::Literal(Quantity::scalar(0.5)),
                         bend_table: None,
-                    },
+                    }),
                 });
             }
             let mut part = PartInstance {
@@ -534,17 +534,17 @@ pub(crate) fn bend_cutout_case() -> Outcome {
             definition.features = vec![
                 FeatureDefinition {
                     id: "folded".into(),
-                    operation: FeatureOperation::SheetMetal {
+                    operation: FeatureOperation::SheetMetal(SheetMetalOperation {
                         definition: Box::new(sheet),
-                    },
+                    }),
                 },
                 FeatureDefinition {
                     id: "flat".into(),
-                    operation: FeatureOperation::SheetMetalFlat {
+                    operation: FeatureOperation::SheetMetalFlat(SheetMetalFlatOperation {
                         input: "folded".into(),
                         neutral_factor: ScalarExpr::Literal(Quantity::scalar(0.3)),
                         bend_table: None,
-                    },
+                    }),
                 },
             ];
             let generated = PartInstance {

@@ -6,7 +6,7 @@ fn at(x: f64) -> VectorExpr {
 fn cube(id: &str) -> FeatureDefinition {
     FeatureDefinition {
         id: id.into(),
-        operation: FeatureOperation::Box {
+        operation: FeatureOperation::Box(BoxOperation {
             origin: at(0.0),
             size: VectorExpr::Literal(VectorQuantity::lengths(
                 10.0,
@@ -14,16 +14,16 @@ fn cube(id: &str) -> FeatureDefinition {
                 10.0,
                 LengthUnit::Millimeter,
             )),
-        },
+        }),
     }
 }
 fn moved(id: &str, input: &str, x: f64) -> FeatureDefinition {
     FeatureDefinition {
         id: id.into(),
-        operation: FeatureOperation::Translate {
+        operation: FeatureOperation::Translate(TranslateOperation {
             input: input.into(),
             offset: at(x),
-        },
+        }),
     }
 }
 /// base → a → b, each moved along X.

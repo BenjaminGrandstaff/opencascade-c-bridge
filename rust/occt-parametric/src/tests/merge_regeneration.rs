@@ -54,7 +54,7 @@ fn merged_geometry_regenerates_with_both_dimension_edits_and_bounded_handles() {
     let zero = || ScalarExpr::Literal(Quantity::length(0.0, LengthUnit::Millimeter));
     base.family.features.push(FeatureDefinition {
         id: "body".into(),
-        operation: FeatureOperation::Box {
+        operation: FeatureOperation::Box(BoxOperation {
             origin: VectorExpr::Components {
                 x: zero(),
                 y: zero(),
@@ -65,7 +65,7 @@ fn merged_geometry_regenerates_with_both_dimension_edits_and_bounded_handles() {
                 y: ScalarExpr::Parameter("height".into()),
                 z: ScalarExpr::Literal(Quantity::length(5.0, LengthUnit::Millimeter)),
             },
-        },
+        }),
     });
     let mut left = base.clone();
     let mut right = base.clone();

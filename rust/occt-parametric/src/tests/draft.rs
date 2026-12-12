@@ -19,7 +19,7 @@ fn definition() -> FamilyDefinition {
     definition.features = vec![
         FeatureDefinition {
             id: "draft".into(),
-            operation: FeatureOperation::Draft {
+            operation: FeatureOperation::Draft(DraftOperation {
                 input: "body".into(),
                 faces: vec![FaceSelector::AtExtreme {
                     axis: CoordinateAxis::X,
@@ -30,21 +30,21 @@ fn definition() -> FamilyDefinition {
                 neutral_normal: dir(0.0, 0.0, 2.0),
                 pull_direction: dir(0.0, 0.0, 3.0),
                 angle_radians: ScalarExpr::Parameter("angle".into()),
-            },
+            }),
         },
         FeatureDefinition {
             id: "body".into(),
-            operation: FeatureOperation::Box {
+            operation: FeatureOperation::Box(BoxOperation {
                 origin: point(0.0, 0.0, 0.0),
                 size: point(10.0, 10.0, 10.0),
-            },
+            }),
         },
         FeatureDefinition {
             id: "placed".into(),
-            operation: FeatureOperation::Translate {
+            operation: FeatureOperation::Translate(TranslateOperation {
                 input: "draft".into(),
                 offset: point(20.0, 0.0, 0.0),
-            },
+            }),
         },
     ];
     definition
@@ -100,14 +100,14 @@ fn draft_rejects_units_empty_missing_and_duplicate_selections_without_leaks() {
     let session = Session::new().unwrap();
     for case in 0..8 {
         let mut definition = definition();
-        if let FeatureOperation::Draft {
+        if let FeatureOperation::Draft(DraftOperation {
             faces,
             neutral_origin,
             neutral_normal,
             pull_direction,
             angle_radians,
             ..
-        } = &mut definition.features[0].operation
+        }) = &mut definition.features[0].operation
         {
             match case {
                 0 => faces.clear(),
@@ -186,12 +186,12 @@ fn draft_plane_and_direction_parameter_edits_are_tracked() {
             maximum: None,
         });
     }
-    if let FeatureOperation::Draft {
+    if let FeatureOperation::Draft(DraftOperation {
         neutral_origin,
         neutral_normal,
         pull_direction,
         ..
-    } = &mut definition.features[0].operation
+    }) = &mut definition.features[0].operation
     {
         *neutral_origin = VectorExpr::Parameter("origin".into());
         *neutral_normal = VectorExpr::Parameter("normal".into());

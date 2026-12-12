@@ -73,7 +73,7 @@ fn part_patterns_validate_counts_units_steps_and_nested_topology_before_expansio
     document.family.features[0].id = "source".into();
     document.family.features.push(FeatureDefinition {
         id: "copies".into(),
-        operation: FeatureOperation::LinearPattern {
+        operation: FeatureOperation::LinearPattern(LinearPatternOperation {
             skip: Vec::new(),
             input: "source".into(),
             step: VectorExpr::Literal(VectorQuantity::lengths(
@@ -83,7 +83,7 @@ fn part_patterns_validate_counts_units_steps_and_nested_topology_before_expansio
                 LengthUnit::Millimeter,
             )),
             count: ScalarExpr::Literal(Quantity::scalar(3.0)),
-        },
+        }),
     });
     for (count, step) in [
         (
@@ -115,9 +115,9 @@ fn part_patterns_validate_counts_units_steps_and_nested_topology_before_expansio
             VectorQuantity::lengths(1e308, 0.0, 0.0, LengthUnit::Millimeter),
         ),
     ] {
-        if let FeatureOperation::LinearPattern {
+        if let FeatureOperation::LinearPattern(LinearPatternOperation {
             count: c, step: s, ..
-        } = &mut document.family.features[1].operation
+        }) = &mut document.family.features[1].operation
         {
             *c = ScalarExpr::Literal(count);
             *s = VectorExpr::Literal(step);
@@ -125,7 +125,7 @@ fn part_patterns_validate_counts_units_steps_and_nested_topology_before_expansio
         assert!(part(&document).regenerate(&session).is_err());
         assert_eq!(session.shape_count().unwrap(), 0);
     }
-    if let FeatureOperation::LinearPattern { count, step, .. } =
+    if let FeatureOperation::LinearPattern(LinearPatternOperation { count, step, .. }) =
         &mut document.family.features[1].operation
     {
         *count = ScalarExpr::Literal(Quantity::scalar(4.0));
@@ -150,7 +150,7 @@ fn part_patterns_validate_counts_units_steps_and_nested_topology_before_expansio
     drop(result);
     document.family.features.push(FeatureDefinition {
         id: "nested".into(),
-        operation: FeatureOperation::LinearPattern {
+        operation: FeatureOperation::LinearPattern(LinearPatternOperation {
             skip: Vec::new(),
             input: "copies".into(),
             step: VectorExpr::Literal(VectorQuantity::lengths(
@@ -160,7 +160,7 @@ fn part_patterns_validate_counts_units_steps_and_nested_topology_before_expansio
                 LengthUnit::Millimeter,
             )),
             count: ScalarExpr::Literal(Quantity::scalar(10000.0)),
-        },
+        }),
     });
     let Err(error) = part(&document).regenerate(&session) else {
         panic!("nested expansion must fail");

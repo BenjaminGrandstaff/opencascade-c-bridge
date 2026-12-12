@@ -40,9 +40,9 @@ pub fn sketch_datum<'a>(
     operation: &FeatureOperation,
 ) -> Result<Option<&'a DatumDefinition>, ModelError> {
     let sketch = match operation {
-        FeatureOperation::SketchFace { sketch }
-        | FeatureOperation::SketchWire { sketch }
-        | FeatureOperation::SketchOpenWire { sketch } => sketch,
+        FeatureOperation::SketchFace(SketchFaceOperation { sketch })
+        | FeatureOperation::SketchWire(SketchWireOperation { sketch })
+        | FeatureOperation::SketchOpenWire(SketchOpenWireOperation { sketch }) => sketch,
         _ => return Ok(None),
     };
     let Some(id) = &sketch.datum_plane else {

@@ -77,12 +77,12 @@ fn inspection_inventory_inheritance_paging_geometry_and_semantic_queries() {
     });
     referenced.family.features.push(FeatureDefinition {
         id: "shell".into(),
-        operation: FeatureOperation::Hollow {
+        operation: FeatureOperation::Hollow(HollowOperation {
             input: "body".into(),
             faces: vec![FaceSelector::Named("top_base".into())],
             thickness: mm(-0.5),
             tolerance: mm(1e-4),
-        },
+        }),
     });
     let metadata = inspect_request(
         &dir,

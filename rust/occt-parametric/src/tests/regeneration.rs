@@ -49,33 +49,33 @@ fn sewing_and_multi_shell_solids_are_feature_graph_operations() {
         features: vec![
             FeatureDefinition {
                 id: "void-solid".into(),
-                operation: FeatureOperation::MakeSolid {
+                operation: FeatureOperation::MakeSolid(MakeSolidOperation {
                     shells: vec!["inner".into(), "outer".into()],
-                },
+                }),
             },
             FeatureDefinition {
                 id: "outer-sewn".into(),
-                operation: FeatureOperation::Sew {
+                operation: FeatureOperation::Sew(SewOperation {
                     inputs: vec!["outer".into()],
                     tolerance: ScalarExpr::Literal(Quantity::length(
                         1.0e-6,
                         LengthUnit::Millimeter,
                     )),
-                },
+                }),
             },
             FeatureDefinition {
                 id: "inner".into(),
-                operation: FeatureOperation::Box {
+                operation: FeatureOperation::Box(BoxOperation {
                     origin: millimeters(2.0, 2.0, 2.0),
                     size: millimeters(2.0, 2.0, 2.0),
-                },
+                }),
             },
             FeatureDefinition {
                 id: "outer".into(),
-                operation: FeatureOperation::Box {
+                operation: FeatureOperation::Box(BoxOperation {
                     origin: millimeters(0.0, 0.0, 0.0),
                     size: millimeters(10.0, 10.0, 10.0),
-                },
+                }),
             },
         ],
         datums: Vec::new(),
@@ -170,7 +170,7 @@ fn dependency_cycle_is_reported_without_leaking_shapes() {
     definition.features = vec![
         FeatureDefinition {
             id: "a".into(),
-            operation: FeatureOperation::Translate {
+            operation: FeatureOperation::Translate(TranslateOperation {
                 input: "b".into(),
                 offset: VectorExpr::Literal(VectorQuantity::lengths(
                     1.0,
@@ -178,11 +178,11 @@ fn dependency_cycle_is_reported_without_leaking_shapes() {
                     0.0,
                     LengthUnit::Millimeter,
                 )),
-            },
+            }),
         },
         FeatureDefinition {
             id: "b".into(),
-            operation: FeatureOperation::Translate {
+            operation: FeatureOperation::Translate(TranslateOperation {
                 input: "a".into(),
                 offset: VectorExpr::Literal(VectorQuantity::lengths(
                     1.0,
@@ -190,7 +190,7 @@ fn dependency_cycle_is_reported_without_leaking_shapes() {
                     0.0,
                     LengthUnit::Millimeter,
                 )),
-            },
+            }),
         },
     ];
     definition.requirements.clear();
@@ -369,7 +369,7 @@ fn managed_regeneration_rebuilds_only_dirty_dependency_branches() {
         .push(length_parameter("pin_radius", 2.0));
     definition.features.push(FeatureDefinition {
         id: "pin".into(),
-        operation: FeatureOperation::Cylinder {
+        operation: FeatureOperation::Cylinder(CylinderOperation {
             origin: VectorExpr::Literal(VectorQuantity::lengths(
                 50.0,
                 0.0,
@@ -379,7 +379,7 @@ fn managed_regeneration_rebuilds_only_dirty_dependency_branches() {
             axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
             radius: ScalarExpr::Parameter("pin_radius".into()),
             height: ScalarExpr::Literal(Quantity::length(10.0, LengthUnit::Millimeter)),
-        },
+        }),
     });
     let instance = PartInstance {
         id: "incremental".into(),
@@ -423,7 +423,7 @@ fn incremental_reuse_preserves_history_and_rolls_back_failed_downstream_work() {
         .push(length_parameter("fillet_radius", 1.0));
     definition.features.push(FeatureDefinition {
         id: "filleted".into(),
-        operation: FeatureOperation::Fillet {
+        operation: FeatureOperation::Fillet(FilletOperation {
             input: "placed".into(),
             edges: vec![EdgeSelector::History {
                 source_feature: "body".into(),
@@ -442,7 +442,7 @@ fn incremental_reuse_preserves_history_and_rolls_back_failed_downstream_work() {
                 relation: SemanticHistoryRelation::Modified,
             }],
             radius: ScalarExpr::Parameter("fillet_radius".into()),
-        },
+        }),
     });
     let instance = PartInstance {
         id: "incremental-history".into(),

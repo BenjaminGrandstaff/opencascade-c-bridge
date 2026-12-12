@@ -88,17 +88,17 @@ fn feature_thread(
             Ok((thread, engagement))
         };
     match &feature.operation {
-        FeatureOperation::Thread {
+        FeatureOperation::Thread(ThreadOperation {
             major_diameter,
             pitch,
             internal,
             unified,
             ..
-        } => named(unified.as_ref(), major_diameter, pitch, *internal),
-        FeatureOperation::Hole {
+        }) => named(unified.as_ref(), major_diameter, pitch, *internal),
+        FeatureOperation::Hole(HoleOperation {
             thread: Some(thread),
             ..
-        } => named(
+        }) => named(
             thread.unified.as_ref(),
             &thread.nominal_diameter,
             &thread.pitch,

@@ -187,7 +187,7 @@ fn clashing_cubes() -> ModelDocument {
         datums: vec![],
         features: vec![FeatureDefinition {
             id: "body".into(),
-            operation: FeatureOperation::Box {
+            operation: FeatureOperation::Box(BoxOperation {
                 origin: point(0.0, 0.0, 0.0),
                 size: VectorExpr::Literal(VectorQuantity::lengths(
                     20.0,
@@ -195,7 +195,7 @@ fn clashing_cubes() -> ModelDocument {
                     20.0,
                     LengthUnit::Millimeter,
                 )),
-            },
+            }),
         }],
     };
     let family: &'static FamilyDefinition = Box::leak(Box::new(family));

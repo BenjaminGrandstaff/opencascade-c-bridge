@@ -43,9 +43,9 @@ pub fn run(path: &OsString, destination: &OsString) -> Result<Value, Failure> {
     let import = import_dxf(&request.dxf, &options).map_err(|e| model_failure("import", e))?;
     let feature = FeatureDefinition {
         id: request.feature_id,
-        operation: FeatureOperation::SketchFace {
+        operation: FeatureOperation::SketchFace(SketchFaceOperation {
             sketch: Box::new(import.sketch),
-        },
+        }),
     };
     let face = check_face(&feature);
     let result = json!({

@@ -21,7 +21,7 @@ fn hollow_lofts_have_exact_frustum_volume_and_inner_outer_wall_history() {
     let session = Session::new().unwrap();
     let mut document = document();
     for ruled in [true, false] {
-        let FeatureOperation::ProfileLoft { ruled: mode, .. } =
+        let FeatureOperation::ProfileLoft(ProfileLoftOperation { ruled: mode, .. }) =
             &mut document.family.features[0].operation
         else {
             panic!()
@@ -100,7 +100,7 @@ fn mismatched_counts_duplicate_tracks_and_shifted_section_planes_are_rejected_wi
         vec![vec!["lower", "upper-bore"]],
     ] {
         let mut document = document();
-        let FeatureOperation::ProfileLoft { holes: tracks, .. } =
+        let FeatureOperation::ProfileLoft(ProfileLoftOperation { holes: tracks, .. }) =
             &mut document.family.features[0].operation
         else {
             panic!()
@@ -113,7 +113,9 @@ fn mismatched_counts_duplicate_tracks_and_shifted_section_planes_are_rejected_wi
         assert_eq!(session.shape_count().unwrap(), 0);
     }
     let mut document = document();
-    let FeatureOperation::SketchWire { sketch } = &mut document.family.features[4].operation else {
+    let FeatureOperation::SketchWire(SketchWireOperation { sketch }) =
+        &mut document.family.features[4].operation
+    else {
         panic!()
     };
     sketch.origin = VectorExpr::Literal(VectorQuantity::lengths(
@@ -147,7 +149,7 @@ fn crossing_hole_tracks_fail_even_when_their_station_profiles_are_disjoint() {
     ] {
         document.family.features.push(FeatureDefinition {
             id: id.into(),
-            operation: FeatureOperation::Translate {
+            operation: FeatureOperation::Translate(TranslateOperation {
                 input: input.into(),
                 offset: VectorExpr::Literal(VectorQuantity::lengths(
                     x,
@@ -155,10 +157,11 @@ fn crossing_hole_tracks_fail_even_when_their_station_profiles_are_disjoint() {
                     0.0,
                     LengthUnit::Millimeter,
                 )),
-            },
+            }),
         });
     }
-    let FeatureOperation::ProfileLoft { holes, .. } = &mut document.family.features[0].operation
+    let FeatureOperation::ProfileLoft(ProfileLoftOperation { holes, .. }) =
+        &mut document.family.features[0].operation
     else {
         panic!()
     };
@@ -185,7 +188,9 @@ fn older_profile_lofts_without_hole_tracks_keep_their_solid_behavior() {
         .remove("holes");
     let document = ModelDocument::from_json(&json.to_string()).unwrap();
     assert_eq!(document.schema_version, CURRENT_SCHEMA_VERSION);
-    let FeatureOperation::ProfileLoft { holes, .. } = &document.family.features[0].operation else {
+    let FeatureOperation::ProfileLoft(ProfileLoftOperation { holes, .. }) =
+        &document.family.features[0].operation
+    else {
         panic!()
     };
     assert!(holes.is_empty());
@@ -203,13 +208,13 @@ fn older_profile_lofts_without_hole_tracks_keep_their_solid_behavior() {
 fn constrained_hollow_lofts_interpolate_both_tracks_without_losing_wall_history() {
     let session = Session::new().unwrap();
     let mut doc = document();
-    let FeatureOperation::ProfileLoft {
+    let FeatureOperation::ProfileLoft(ProfileLoftOperation {
         ruled,
         start_constraint,
         end_constraint,
         correspondence,
         ..
-    } = &mut doc.family.features[0].operation
+    }) = &mut doc.family.features[0].operation
     else {
         panic!()
     };

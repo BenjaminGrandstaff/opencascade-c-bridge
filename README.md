@@ -780,7 +780,7 @@ then regenerates fresh session-owned geometry.
 
 ```rust
 use occt_parametric::{
-    Dimension, FamilyDefinition, FeatureDefinition, FeatureOperation,
+    BoxOperation, Dimension, FamilyDefinition, FeatureDefinition, FeatureOperation,
     LengthUnit, ParameterDefinition, ParameterType, ParameterValue,
     PartInstance, VectorExpr, VectorQuantity,
 };
@@ -804,12 +804,12 @@ let family = FamilyDefinition {
     constraints: vec![],
     features: vec![FeatureDefinition {
         id: "body".into(),
-        operation: FeatureOperation::Box {
+        operation: FeatureOperation::Box(BoxOperation {
             origin: VectorExpr::Literal(VectorQuantity::lengths(
                 0.0, 0.0, 0.0, LengthUnit::Millimeter,
             )),
             size: VectorExpr::Parameter("size".into()),
-        },
+        }),
     }],
     requirements: vec![],
 };

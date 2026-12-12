@@ -193,7 +193,7 @@ fn callout_family(finish: HoleFinish, extent: HoleExtent) -> FamilyDefinition {
     definition.parameters.push(length_parameter("bore", 4.0));
     definition.features.push(FeatureDefinition {
         id: "hole".into(),
-        operation: FeatureOperation::Hole {
+        operation: FeatureOperation::Hole(HoleOperation {
             bottom: HoleBottom::Flat,
             input: "body".into(),
             position: VectorExpr::Literal(VectorQuantity::lengths(
@@ -217,7 +217,7 @@ fn callout_family(finish: HoleFinish, extent: HoleExtent) -> FamilyDefinition {
                 handedness: ThreadHandedness::Left,
                 modeled: None,
             })),
-        },
+        }),
     });
     definition
 }

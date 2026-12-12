@@ -46,10 +46,10 @@ fn fixture() -> ModelDocument {
         .collect(),
         features: vec![FeatureDefinition {
             id: "body".into(),
-            operation: FeatureOperation::Box {
+            operation: FeatureOperation::Box(BoxOperation {
                 origin: VectorExpr::Literal(point(0.0, 0.0, 0.0)),
                 size: VectorExpr::Literal(point(10.0, 20.0, 30.0)),
-            },
+            }),
         }],
     };
     let mut graph = InstanceGraph::new(&family);
@@ -535,7 +535,7 @@ fn measured_threads_count_against_their_class_limits() {
     let length = |value: f64| ScalarExpr::Literal(mm(value));
     document.family.features.push(FeatureDefinition {
         id: "tapped".into(),
-        operation: FeatureOperation::Hole {
+        operation: FeatureOperation::Hole(HoleOperation {
             input: "body".into(),
             position: VectorExpr::Literal(point(5.0, 10.0, 30.0)),
             axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, -1.0)),
@@ -557,7 +557,7 @@ fn measured_threads_count_against_their_class_limits() {
                     strength: None,
                 }),
             })),
-        },
+        }),
     });
     let group = |pitch_in: f64| {
         json!({"schema":"occb-inspection-setup-v1","drawings":[{"drawing":"page","points":{

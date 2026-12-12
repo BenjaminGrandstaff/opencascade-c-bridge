@@ -144,14 +144,14 @@ fn hole_case(
         minimum: None,
         maximum: None,
     });
-    definition.features[0].operation = FeatureOperation::Box {
+    definition.features[0].operation = FeatureOperation::Box(BoxOperation {
         origin: point(0.0, 0.0, 0.0),
         size: point(22.0, 22.0, 2.0),
-    };
+    });
     for index in 0..COUNT {
         definition.features.push(FeatureDefinition {
             id: format!("hole{index}"),
-            operation: FeatureOperation::Hole {
+            operation: FeatureOperation::Hole(HoleOperation {
                 bottom: HoleBottom::Flat,
                 input: if index == 0 {
                     "body".into()
@@ -168,7 +168,7 @@ fn hole_case(
                 extent: HoleExtent::ThroughAll,
                 finish: finish.clone(),
                 thread: thread.clone(),
-            },
+            }),
         });
     }
     timed(

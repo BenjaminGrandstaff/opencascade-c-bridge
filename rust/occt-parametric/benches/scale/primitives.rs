@@ -9,20 +9,20 @@ pub(super) fn round_primitive_case(sphere: bool) -> Outcome {
         |x, y, z| VectorExpr::Literal(VectorQuantity::lengths(x, y, z, LengthUnit::Millimeter));
     definition.features.push(FeatureDefinition {
         id: "anchor".into(),
-        operation: FeatureOperation::Box {
+        operation: FeatureOperation::Box(BoxOperation {
             origin: point(0.0, 0.0, 0.0),
             size: point(1.0, 1.0, 1.0),
-        },
+        }),
     });
     for i in 0..1000 {
         let origin = point(1e6 + i as f64 * 50.0, -1e6, 1e6);
         let operation = if sphere {
-            FeatureOperation::Sphere {
+            FeatureOperation::Sphere(SphereOperation {
                 center: origin,
                 radius: ScalarExpr::Parameter("width".into()),
-            }
+            })
         } else {
-            FeatureOperation::Cone {
+            FeatureOperation::Cone(ConeOperation {
                 origin,
                 axis: VectorExpr::Literal(VectorQuantity::scalars(
                     if i % 2 == 0 { 1e300 } else { 1e-300 },
@@ -32,7 +32,7 @@ pub(super) fn round_primitive_case(sphere: bool) -> Outcome {
                 base_radius: ScalarExpr::Parameter("width".into()),
                 top_radius: ScalarExpr::Literal(Quantity::length(4.0, LengthUnit::Millimeter)),
                 height: ScalarExpr::Literal(Quantity::length(8.0, LengthUnit::Millimeter)),
-            }
+            })
         };
         definition.features.push(FeatureDefinition {
             id: format!("round-{i}"),

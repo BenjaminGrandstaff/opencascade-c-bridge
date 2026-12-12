@@ -19,7 +19,7 @@ fn part(
 ) -> FeatureDefinition {
     FeatureDefinition {
         id: id.into(),
-        operation: FeatureOperation::StandardPart {
+        operation: FeatureOperation::StandardPart(StandardPartOperation {
             part: kind,
             nominal_diameter: length(nominal),
             length: size.map(length),
@@ -30,7 +30,7 @@ fn part(
                 LengthUnit::Millimeter,
             )),
             axis: VectorExpr::Literal(VectorQuantity::scalars(axis.0, axis.1, axis.2)),
-        },
+        }),
     }
 }
 

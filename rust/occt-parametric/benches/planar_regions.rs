@@ -56,7 +56,7 @@ fn main() {
         holes.push(id.clone());
         document.family.features.push(FeatureDefinition {
             id,
-            operation: FeatureOperation::Translate {
+            operation: FeatureOperation::Translate(TranslateOperation {
                 input: "inner".into(),
                 offset: VectorExpr::Literal(VectorQuantity::lengths(
                     (index % 10) as f64 * 2.0 - 9.0,
@@ -64,13 +64,13 @@ fn main() {
                     0.0,
                     LengthUnit::Millimeter,
                 )),
-            },
+            }),
         });
     }
-    document.family.features[1].operation = FeatureOperation::PlanarRegion {
+    document.family.features[1].operation = FeatureOperation::PlanarRegion(PlanarRegionOperation {
         outer: "outer".into(),
         holes,
-    };
+    });
     let start = Instant::now();
     let generated = part(&document).regenerate(&session).unwrap();
     let region = generated.shape("region").unwrap();

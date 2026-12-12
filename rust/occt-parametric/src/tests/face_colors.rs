@@ -18,28 +18,28 @@ fn painted_family() -> FamilyDefinition {
     family.features = vec![
         FeatureDefinition {
             id: "block".into(),
-            operation: FeatureOperation::Box {
+            operation: FeatureOperation::Box(BoxOperation {
                 origin: mm(0.0, 0.0, 0.0),
                 size: mm(40.0, 20.0, 10.0),
-            },
+            }),
         },
         FeatureDefinition {
             id: "notch".into(),
-            operation: FeatureOperation::Box {
+            operation: FeatureOperation::Box(BoxOperation {
                 origin: mm(15.0, -1.0, 5.0),
                 size: mm(10.0, 22.0, 6.0),
-            },
+            }),
         },
         FeatureDefinition {
             id: "slotted".into(),
-            operation: FeatureOperation::Cut {
+            operation: FeatureOperation::Cut(CutOperation {
                 object: "block".into(),
                 tool: "notch".into(),
-            },
+            }),
         },
         FeatureDefinition {
             id: "eased".into(),
-            operation: FeatureOperation::Fillet {
+            operation: FeatureOperation::Fillet(FilletOperation {
                 input: "slotted".into(),
                 edges: vec![EdgeSelector::AtExtreme {
                     axis: CoordinateAxis::X,
@@ -47,7 +47,7 @@ fn painted_family() -> FamilyDefinition {
                     tolerance: ScalarExpr::Literal(Quantity::length(1e-6, LengthUnit::Millimeter)),
                 }],
                 radius: ScalarExpr::Literal(Quantity::length(1.0, LengthUnit::Millimeter)),
-            },
+            }),
         },
     ];
     family.feature_colors = BTreeMap::from([

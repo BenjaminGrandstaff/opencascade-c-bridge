@@ -36,37 +36,37 @@ fn turned_family(slot: (f64, f64)) -> FamilyDefinition {
     family.features = vec![
         FeatureDefinition {
             id: "box".into(),
-            operation: FeatureOperation::Box {
+            operation: FeatureOperation::Box(BoxOperation {
                 origin: mm(0.0, 0.0, 0.0),
                 size: VectorExpr::Components {
                     x: ScalarExpr::Parameter("width".into()),
                     y: ScalarExpr::Literal(Quantity::length(20.0, LengthUnit::Millimeter)),
                     z: ScalarExpr::Literal(Quantity::length(10.0, LengthUnit::Millimeter)),
                 },
-            },
+            }),
         },
         FeatureDefinition {
             id: "turned".into(),
-            operation: FeatureOperation::Rotate {
+            operation: FeatureOperation::Rotate(RotateOperation {
                 input: "box".into(),
                 origin: mm(0.0, 0.0, 0.0),
                 axis: direction(0.0, 0.0, 1.0),
                 angle_radians: ScalarExpr::Literal(Quantity::scalar(std::f64::consts::FRAC_PI_2)),
-            },
+            }),
         },
         FeatureDefinition {
             id: "notch".into(),
-            operation: FeatureOperation::Box {
+            operation: FeatureOperation::Box(BoxOperation {
                 origin: mm(-5.0, slot.0, -1.0),
                 size: mm(6.0, slot.1 - slot.0, 12.0),
-            },
+            }),
         },
         FeatureDefinition {
             id: "slotted".into(),
-            operation: FeatureOperation::Cut {
+            operation: FeatureOperation::Cut(CutOperation {
                 object: "turned".into(),
                 tool: "notch".into(),
-            },
+            }),
         },
     ];
     family
@@ -186,12 +186,12 @@ fn features_consume_persistent_references_and_documents_keep_them() {
     // Shell the slotted block open through both pieces of the front face.
     family.features.push(FeatureDefinition {
         id: "shell".into(),
-        operation: FeatureOperation::Hollow {
+        operation: FeatureOperation::Hollow(HollowOperation {
             input: "slotted".into(),
             faces: vec![front()],
             thickness: ScalarExpr::Literal(Quantity::length(-1.0, LengthUnit::Millimeter)),
             tolerance: ScalarExpr::Literal(Quantity::length(1e-4, LengthUnit::Millimeter)),
-        },
+        }),
     });
     let generated = PartInstance {
         id: "part".into(),

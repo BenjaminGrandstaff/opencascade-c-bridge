@@ -51,13 +51,13 @@ pub fn diagnose_loft_profiles(
     session: &Session,
     operation: &FeatureOperation,
 ) -> Result<LoftProfileReport, ModelError> {
-    let FeatureOperation::ProfileLoft {
+    let FeatureOperation::ProfileLoft(ProfileLoftOperation {
         profiles,
         holes,
         start_constraint,
         end_constraint,
         ..
-    } = operation
+    }) = operation
     else {
         return Err(ModelError::new("profile diagnosis requires a profile loft"));
     };
@@ -116,14 +116,14 @@ impl GeneratedResult<'_> {
         operation: &FeatureOperation,
         parameters: &HashMap<String, ParameterValue>,
     ) -> Result<LoftProfileReport, ModelError> {
-        let FeatureOperation::ProfileLoft {
+        let FeatureOperation::ProfileLoft(ProfileLoftOperation {
             profiles,
             holes,
             ruled,
             start_constraint,
             end_constraint,
             correspondence,
-        } = operation
+        }) = operation
         else {
             return Err(ModelError::new("profile diagnosis requires a profile loft"));
         };
@@ -355,7 +355,8 @@ mod tests {
             assert_eq!(session.shape_count().unwrap(), count);
         }
         let mut operation = doc.family.features[0].operation.clone();
-        if let FeatureOperation::ProfileLoft { profiles, .. } = &mut operation {
+        if let FeatureOperation::ProfileLoft(ProfileLoftOperation { profiles, .. }) = &mut operation
+        {
             *profiles = vec!["lower".into(); 8193];
         }
         let report = diagnose_loft_profiles(&part, &session, &operation).unwrap();

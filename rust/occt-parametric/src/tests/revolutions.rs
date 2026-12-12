@@ -32,12 +32,13 @@ fn symmetric_revolves_preserve_volume_centered_bounds_source_history_and_inputs(
         ] {
             let mut document = document();
             if wire {
-                let FeatureOperation::SketchFace { sketch } =
+                let FeatureOperation::SketchFace(SketchFaceOperation { sketch }) =
                     document.family.features[1].operation.clone()
                 else {
                     panic!()
                 };
-                document.family.features[1].operation = FeatureOperation::SketchWire { sketch };
+                document.family.features[1].operation =
+                    FeatureOperation::SketchWire(SketchWireOperation { sketch });
             }
             let mut instance = part(&document);
             instance.overrides.insert(
@@ -110,7 +111,8 @@ fn symmetric_angle_edits_reuse_profiles_and_failed_edits_keep_accepted_geometry(
         assert_eq!(session.shape_count().unwrap(), accepted_handles);
     }
     let mut alternate = document.clone();
-    let FeatureOperation::Revolve { extent, .. } = &mut alternate.family.features[0].operation
+    let FeatureOperation::Revolve(RevolveOperation { extent, .. }) =
+        &mut alternate.family.features[0].operation
     else {
         panic!()
     };
@@ -146,10 +148,10 @@ fn schema_78_persists_symmetric_revolves_and_old_documents_keep_one_sided_behavi
     assert_eq!(migrated.schema_version, CURRENT_SCHEMA_VERSION);
     assert!(matches!(
         migrated.family.features[0].operation,
-        FeatureOperation::Revolve {
+        FeatureOperation::Revolve(RevolveOperation {
             extent: RevolveExtent::Angle,
             ..
-        }
+        })
     ));
     let session = Session::new().unwrap();
     let mut instance = part(&migrated);

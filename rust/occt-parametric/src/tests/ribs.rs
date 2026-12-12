@@ -93,40 +93,40 @@ fn rib_family(wire: bool) -> FamilyDefinition {
         features: vec![
             FeatureDefinition {
                 id: "rib".into(),
-                operation: FeatureOperation::Rib {
+                operation: FeatureOperation::Rib(RibOperation {
                     input: "body".into(),
                     profile: "profile".into(),
                     thickness: ScalarExpr::Parameter("thickness".into()),
                     direction: direction(3.0),
                     profile_mode: RibProfileMode::Closed,
                     thickness_mode: RibThicknessMode::OneSided,
-                },
+                }),
             },
             FeatureDefinition {
                 id: "body".into(),
-                operation: FeatureOperation::Box {
+                operation: FeatureOperation::Box(BoxOperation {
                     origin: point(0.0, 0.0, 0.0),
                     size: point(10.0, 10.0, 1.0),
-                },
+                }),
             },
             FeatureDefinition {
                 id: "profile".into(),
                 operation: if wire {
-                    FeatureOperation::SketchWire {
+                    FeatureOperation::SketchWire(SketchWireOperation {
                         sketch: Box::new(sketch),
-                    }
+                    })
                 } else {
-                    FeatureOperation::SketchFace {
+                    FeatureOperation::SketchFace(SketchFaceOperation {
                         sketch: Box::new(sketch),
-                    }
+                    })
                 },
             },
             FeatureDefinition {
                 id: "placed".into(),
-                operation: FeatureOperation::Translate {
+                operation: FeatureOperation::Translate(TranslateOperation {
                     input: "rib".into(),
                     offset: point(20.0, 0.0, 0.0),
-                },
+                }),
             },
         ],
     }
@@ -146,9 +146,9 @@ fn triangular_ribs_join_faces_and_wires_with_exact_volume_and_body_history() {
     for wire in [false, true] {
         for sign in [3.0, -3.0] {
             let mut definition = rib_family(wire);
-            if let FeatureOperation::Rib {
+            if let FeatureOperation::Rib(RibOperation {
                 direction: axis, ..
-            } = &mut definition.features[0].operation
+            }) = &mut definition.features[0].operation
             {
                 *axis = direction(sign);
             }
@@ -173,7 +173,9 @@ fn triangular_ribs_join_faces_and_wires_with_exact_volume_and_body_history() {
         }
     }
     let mut overlapping = rib_family(true);
-    if let FeatureOperation::SketchWire { sketch } = &mut overlapping.features[2].operation {
+    if let FeatureOperation::SketchWire(SketchWireOperation { sketch }) =
+        &mut overlapping.features[2].operation
+    {
         sketch.origin = point(2.0, 4.0, 0.5);
     }
     let generated = part(&overlapping).regenerate(&session).unwrap();
@@ -194,7 +196,9 @@ fn rib_thickness_profile_and_direction_edits_rebuild_only_affected_features() {
         minimum: None,
         maximum: None,
     });
-    if let FeatureOperation::Rib { direction, .. } = &mut definition.features[0].operation {
+    if let FeatureOperation::Rib(RibOperation { direction, .. }) =
+        &mut definition.features[0].operation
+    {
         *direction = VectorExpr::Parameter("direction".into());
     }
     let first = part(&definition).regenerate(&session).unwrap();
@@ -245,7 +249,9 @@ fn ribs_reject_disconnected_edge_only_contained_and_invalid_inputs() {
     let session = Session::new().unwrap();
     for case in 0..10 {
         let mut definition = rib_family(true);
-        if let FeatureOperation::SketchWire { sketch } = &mut definition.features[2].operation {
+        if let FeatureOperation::SketchWire(SketchWireOperation { sketch }) =
+            &mut definition.features[2].operation
+        {
             match case {
                 0 => sketch.origin = point(2.0, 4.0, 3.0),
                 1 => sketch.origin = point(2.0, 10.0, 1.0),
@@ -256,13 +262,13 @@ fn ribs_reject_disconnected_edge_only_contained_and_invalid_inputs() {
                 _ => {}
             }
         }
-        if let FeatureOperation::Rib {
+        if let FeatureOperation::Rib(RibOperation {
             input,
             profile,
             thickness,
             direction,
             ..
-        } = &mut definition.features[0].operation
+        }) = &mut definition.features[0].operation
         {
             match case {
                 3 => *thickness = length(0.0),
@@ -310,7 +316,9 @@ fn rib_schema_thirty_four_round_trips_and_migrates_existing_features() {
 }
 
 fn set_thickness_mode(definition: &mut FamilyDefinition, mode: RibThicknessMode) {
-    let FeatureOperation::Rib { thickness_mode, .. } = &mut definition.features[0].operation else {
+    let FeatureOperation::Rib(RibOperation { thickness_mode, .. }) =
+        &mut definition.features[0].operation
+    else {
         unreachable!()
     };
     *thickness_mode = mode;
@@ -324,14 +332,15 @@ fn centered_ribs_have_total_thickness_and_are_invariant_to_direction_reversal() 
             for sign in [3.0, -3.0] {
                 let mut definition = rib_family(wire);
                 set_thickness_mode(&mut definition, RibThicknessMode::Centered);
-                let FeatureOperation::Rib {
+                let FeatureOperation::Rib(RibOperation {
                     direction: axis, ..
-                } = &mut definition.features[0].operation
+                }) = &mut definition.features[0].operation
                 else {
                     unreachable!()
                 };
                 *axis = direction(sign);
-                let FeatureOperation::Box { origin, size } = &mut definition.features[1].operation
+                let FeatureOperation::Box(BoxOperation { origin, size }) =
+                    &mut definition.features[1].operation
                 else {
                     unreachable!()
                 };
@@ -345,8 +354,8 @@ fn centered_ribs_have_total_thickness_and_are_invariant_to_direction_reversal() 
                     value.value *= scale;
                 }
                 let sketch = match &mut definition.features[2].operation {
-                    FeatureOperation::SketchWire { sketch }
-                    | FeatureOperation::SketchFace { sketch } => sketch,
+                    FeatureOperation::SketchWire(SketchWireOperation { sketch })
+                    | FeatureOperation::SketchFace(SketchFaceOperation { sketch }) => sketch,
                     _ => unreachable!(),
                 };
                 sketch.origin = point(2.0 * scale, offset + 4.0 * scale, scale);
@@ -455,7 +464,9 @@ fn centered_ribs_can_bridge_the_profile_plane_and_preserve_results_on_failed_mod
     let session = Session::new().unwrap();
     let mut definition = rib_family(true);
     set_thickness_mode(&mut definition, RibThicknessMode::Centered);
-    let FeatureOperation::SketchWire { sketch } = &mut definition.features[2].operation else {
+    let FeatureOperation::SketchWire(SketchWireOperation { sketch }) =
+        &mut definition.features[2].operation
+    else {
         unreachable!()
     };
     sketch.origin = point(2.0, 10.0, 1.0);
@@ -473,7 +484,9 @@ fn centered_ribs_can_bridge_the_profile_plane_and_preserve_results_on_failed_mod
     drop(first);
     for (y, z, height) in [(4.0, 3.0, 6.0), (11.0, 1.0, 6.0), (4.0, 0.0, 0.5)] {
         let mut invalid = definition.clone();
-        let FeatureOperation::SketchWire { sketch } = &mut invalid.features[2].operation else {
+        let FeatureOperation::SketchWire(SketchWireOperation { sketch }) =
+            &mut invalid.features[2].operation
+        else {
             unreachable!()
         };
         sketch.origin = point(2.0, y, z);
@@ -516,7 +529,8 @@ fn centered_rib_mode_round_trips_and_legacy_ribs_default_to_one_sided() {
     for version in [34, 35] {
         old["schema_version"] = serde_json::json!(version);
         let migrated = ModelDocument::from_json(&old.to_string()).unwrap();
-        let FeatureOperation::Rib { thickness_mode, .. } = migrated.family.features[0].operation
+        let FeatureOperation::Rib(RibOperation { thickness_mode, .. }) =
+            migrated.family.features[0].operation
         else {
             unreachable!()
         };
@@ -553,11 +567,11 @@ fn profile_side_selector() -> FaceSelector {
 fn assert_profile_side_history(wire: bool, mode: RibThicknessMode, sign: f64) {
     let session = Session::new().unwrap();
     let mut definition = rib_family(wire);
-    if let FeatureOperation::Rib {
+    if let FeatureOperation::Rib(RibOperation {
         thickness_mode,
         direction: axis,
         ..
-    } = &mut definition.features[0].operation
+    }) = &mut definition.features[0].operation
     {
         *thickness_mode = mode;
         *axis = direction(sign);
@@ -615,21 +629,23 @@ fn rib_profile_edges_generate_selectable_faces_in_each_thickness_mode_and_direct
 
 fn rib_with_history_draft() -> FamilyDefinition {
     let mut definition = rib_family(true);
-    if let FeatureOperation::Rib { thickness_mode, .. } = &mut definition.features[0].operation {
+    if let FeatureOperation::Rib(RibOperation { thickness_mode, .. }) =
+        &mut definition.features[0].operation
+    {
         *thickness_mode = RibThicknessMode::Centered;
     }
     definition.features.insert(
         0,
         FeatureDefinition {
             id: "drafted".into(),
-            operation: FeatureOperation::Draft {
+            operation: FeatureOperation::Draft(DraftOperation {
                 input: "rib".into(),
                 faces: vec![profile_side_selector()],
                 neutral_origin: point(0.0, 0.0, 1.0),
                 neutral_normal: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
                 pull_direction: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
                 angle_radians: ScalarExpr::Literal(Quantity::scalar(0.02)),
-            },
+            }),
         },
     );
     definition
@@ -680,7 +696,9 @@ fn profile_history_selector_tracks_parameters_and_preserves_accepted_results_on_
         minimum: None,
         maximum: None,
     });
-    if let FeatureOperation::Draft { faces, .. } = &mut definition.features[0].operation {
+    if let FeatureOperation::Draft(DraftOperation { faces, .. }) =
+        &mut definition.features[0].operation
+    {
         faces[0] = FaceSelector::GeneratedFromEdges {
             source_feature: "profile".into(),
             source: Box::new(EdgeSelector::Longest {
@@ -739,7 +757,8 @@ fn profile_history_rejects_removed_faces_and_unknown_source_features_without_lea
     assert!(error.message.contains("resolved to no faces"), "{error:?}");
     assert_eq!(session.shape_count().unwrap(), handles);
     let mut invalid = rib_with_history_draft();
-    if let FeatureOperation::Draft { faces, .. } = &mut invalid.features[0].operation
+    if let FeatureOperation::Draft(DraftOperation { faces, .. }) =
+        &mut invalid.features[0].operation
         && let FaceSelector::GeneratedFromEdges { source_feature, .. } = &mut faces[0]
     {
         *source_feature = "missing".into();
@@ -759,20 +778,22 @@ fn profile_history_rejects_removed_faces_and_unknown_source_features_without_lea
 
 fn open_rib_family(mode: RibThicknessMode) -> FamilyDefinition {
     let mut definition = rib_family(true);
-    let FeatureOperation::SketchWire { sketch } = &definition.features[2].operation else {
+    let FeatureOperation::SketchWire(SketchWireOperation { sketch }) =
+        &definition.features[2].operation
+    else {
         unreachable!()
     };
     let mut sketch = (**sketch).clone();
     sketch.lines.truncate(1);
     sketch.points.truncate(2);
-    definition.features[2].operation = FeatureOperation::SketchOpenWire {
+    definition.features[2].operation = FeatureOperation::SketchOpenWire(SketchOpenWireOperation {
         sketch: Box::new(sketch),
-    };
-    if let FeatureOperation::Rib {
+    });
+    if let FeatureOperation::Rib(RibOperation {
         profile_mode,
         thickness_mode,
         ..
-    } = &mut definition.features[0].operation
+    }) = &mut definition.features[0].operation
     {
         *profile_mode = RibProfileMode::OpenStrip {
             offset: VectorExpr::Components {
@@ -882,7 +903,9 @@ fn open_ribs_round_trip_and_previous_models_default_to_closed_profiles() {
 
 fn invalid_open_profile(case: usize) -> FamilyDefinition {
     let mut definition = open_rib_family(RibThicknessMode::Centered);
-    if let FeatureOperation::SketchOpenWire { sketch } = &mut definition.features[2].operation {
+    if let FeatureOperation::SketchOpenWire(SketchOpenWireOperation { sketch }) =
+        &mut definition.features[2].operation
+    {
         match case {
             0 => sketch.lines.push(SketchLine {
                 id: "other".into(),
@@ -906,7 +929,8 @@ fn invalid_open_profile(case: usize) -> FamilyDefinition {
         }
     }
     if case >= 3
-        && let FeatureOperation::Rib { profile_mode, .. } = &mut definition.features[0].operation
+        && let FeatureOperation::Rib(RibOperation { profile_mode, .. }) =
+            &mut definition.features[0].operation
     {
         *profile_mode = RibProfileMode::OpenStrip {
             offset: if case == 3 {
@@ -934,13 +958,15 @@ fn open_profiles_reject_bad_chains_closure_geometry_and_units_without_leaks() {
 
 fn scaled_open_rib(offset: f64, scale: f64, sign: f64) -> FamilyDefinition {
     let mut definition = open_rib_family(RibThicknessMode::Centered);
-    if let FeatureOperation::Rib {
+    if let FeatureOperation::Rib(RibOperation {
         direction: axis, ..
-    } = &mut definition.features[0].operation
+    }) = &mut definition.features[0].operation
     {
         *axis = direction(sign);
     }
-    if let FeatureOperation::Box { origin, size } = &mut definition.features[1].operation {
+    if let FeatureOperation::Box(BoxOperation { origin, size }) =
+        &mut definition.features[1].operation
+    {
         *origin = point(0.0, offset, 0.0);
         *size = point(10.0 * scale, 10.0 * scale, scale);
     }
@@ -950,7 +976,9 @@ fn scaled_open_rib(offset: f64, scale: f64, sign: f64) -> FamilyDefinition {
             value.value *= scale;
         }
     }
-    if let FeatureOperation::SketchOpenWire { sketch } = &mut definition.features[2].operation {
+    if let FeatureOperation::SketchOpenWire(SketchOpenWireOperation { sketch }) =
+        &mut definition.features[2].operation
+    {
         sketch.origin = point(2.0 * scale, offset + 4.0 * scale, scale);
         sketch.points[1].x = length(6.0 * scale);
     }
@@ -984,7 +1012,9 @@ fn centered_open_ribs_handle_small_large_and_distant_models_with_reversed_direct
 #[test]
 fn open_arc_sketch_profiles_generate_valid_reinforcing_solids() {
     let mut definition = open_rib_family(RibThicknessMode::Centered);
-    if let FeatureOperation::SketchOpenWire { sketch } = &mut definition.features[2].operation {
+    if let FeatureOperation::SketchOpenWire(SketchOpenWireOperation { sketch }) =
+        &mut definition.features[2].operation
+    {
         sketch.points.push(SketchPoint {
             id: "center".into(),
             x: length(3.0),
@@ -1014,10 +1044,14 @@ fn open_arc_sketch_profiles_generate_valid_reinforcing_solids() {
 fn next_rib_family(mode: RibThicknessMode) -> FamilyDefinition {
     let mut definition = open_rib_family(mode);
     definition.parameters.push(length_parameter("reach", 10.0));
-    if let FeatureOperation::SketchOpenWire { sketch } = &mut definition.features[2].operation {
+    if let FeatureOperation::SketchOpenWire(SketchOpenWireOperation { sketch }) =
+        &mut definition.features[2].operation
+    {
         sketch.origin = point(2.0, 4.0, 7.0);
     }
-    if let FeatureOperation::Rib { profile_mode, .. } = &mut definition.features[0].operation {
+    if let FeatureOperation::Rib(RibOperation { profile_mode, .. }) =
+        &mut definition.features[0].operation
+    {
         *profile_mode = RibProfileMode::OpenToNext {
             direction: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, -3.0)),
             maximum_length: ScalarExpr::Parameter("reach".into()),
@@ -1032,9 +1066,9 @@ fn extend_to_next_ribs_preserve_exact_geometry_history_and_thickness_placement()
     for mode in [RibThicknessMode::OneSided, RibThicknessMode::Centered] {
         for sign in [-1.0, 1.0] {
             let mut definition = next_rib_family(mode);
-            if let FeatureOperation::Rib {
+            if let FeatureOperation::Rib(RibOperation {
                 direction: axis, ..
-            } = &mut definition.features[0].operation
+            }) = &mut definition.features[0].operation
             {
                 *axis = direction(sign);
             }
@@ -1106,7 +1140,8 @@ fn extend_to_next_body_edits_recompute_support_without_rebuilding_profile() {
     definition
         .parameters
         .push(length_parameter("base_height", 1.0));
-    if let FeatureOperation::Box { size, .. } = &mut definition.features[1].operation {
+    if let FeatureOperation::Box(BoxOperation { size, .. }) = &mut definition.features[1].operation
+    {
         *size = VectorExpr::Components {
             x: length(10.0),
             y: length(10.0),
@@ -1147,7 +1182,9 @@ fn extend_to_next_modes_round_trip_and_validate_units_and_unsupported_geometry()
     let handles = session.shape_count().unwrap();
     for case in 0..5 {
         let mut invalid = definition.clone();
-        if let FeatureOperation::Rib { profile_mode, .. } = &mut invalid.features[0].operation {
+        if let FeatureOperation::Rib(RibOperation { profile_mode, .. }) =
+            &mut invalid.features[0].operation
+        {
             let (advance, reach) = match case {
                 0 => (point(0.0, 0.0, -1.0), length(10.0)),
                 1 => (
@@ -1177,7 +1214,9 @@ fn extend_to_next_modes_round_trip_and_validate_units_and_unsupported_geometry()
     }
     // A rising profile cannot be closed uniformly at its earliest contact.
     let mut invalid = definition.clone();
-    if let FeatureOperation::SketchOpenWire { sketch } = &mut invalid.features[2].operation {
+    if let FeatureOperation::SketchOpenWire(SketchOpenWireOperation { sketch }) =
+        &mut invalid.features[2].operation
+    {
         sketch.points[1].y = length(1.0);
     }
     assert!(part(&invalid).regenerate(&session).is_err());
@@ -1208,12 +1247,15 @@ fn extend_to_next_ribs_work_at_small_large_and_distant_scales() {
             ParameterValue::Scalar(Quantity::length(2.0 * scale, LengthUnit::Millimeter));
         definition.parameters[2].default =
             ParameterValue::Scalar(Quantity::length(10.0 * scale, LengthUnit::Millimeter));
-        if let FeatureOperation::Box { origin: base, size } = &mut definition.features[1].operation
+        if let FeatureOperation::Box(BoxOperation { origin: base, size }) =
+            &mut definition.features[1].operation
         {
             *base = point(origin, origin, origin);
             *size = point(10.0 * scale, 10.0 * scale, scale);
         }
-        if let FeatureOperation::SketchOpenWire { sketch } = &mut definition.features[2].operation {
+        if let FeatureOperation::SketchOpenWire(SketchOpenWireOperation { sketch }) =
+            &mut definition.features[2].operation
+        {
             sketch.origin = point(
                 origin + 2.0 * scale,
                 origin + 4.0 * scale,
@@ -1242,7 +1284,9 @@ fn extend_to_next_advance_parameter_edits_participate_in_signatures() {
         minimum: None,
         maximum: None,
     });
-    if let FeatureOperation::Rib { profile_mode, .. } = &mut definition.features[0].operation {
+    if let FeatureOperation::Rib(RibOperation { profile_mode, .. }) =
+        &mut definition.features[0].operation
+    {
         *profile_mode = RibProfileMode::OpenToNext {
             direction: VectorExpr::Components {
                 x: ScalarExpr::Literal(Quantity::scalar(0.0)),

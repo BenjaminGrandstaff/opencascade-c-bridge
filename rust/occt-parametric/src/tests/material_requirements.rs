@@ -16,12 +16,12 @@ fn length(v: f64) -> ScalarExpr {
 fn family() -> FamilyDefinition {
     let cylinder = |id: &str, radius: f64| FeatureDefinition {
         id: id.into(),
-        operation: FeatureOperation::Cylinder {
+        operation: FeatureOperation::Cylinder(CylinderOperation {
             origin: mm(0.0, 0.0, 0.0),
             axis: VectorExpr::Literal(VectorQuantity::scalars(1.0, 0.0, 0.0)),
             radius: length(radius),
             height: length(100.0),
-        },
+        }),
     };
     FamilyDefinition {
         history: Default::default(),
@@ -39,20 +39,20 @@ fn family() -> FamilyDefinition {
         features: vec![
             FeatureDefinition {
                 id: "bar".into(),
-                operation: FeatureOperation::Box {
+                operation: FeatureOperation::Box(BoxOperation {
                     origin: mm(0.0, 0.0, 0.0),
                     size: mm(100.0, 10.0, 20.0),
-                },
+                }),
             },
             cylinder("rod", 5.0),
             cylinder("outer", 10.0),
             cylinder("bore", 8.0),
             FeatureDefinition {
                 id: "tube".into(),
-                operation: FeatureOperation::Cut {
+                operation: FeatureOperation::Cut(CutOperation {
                     object: "outer".into(),
                     tool: "bore".into(),
-                },
+                }),
             },
         ],
     }

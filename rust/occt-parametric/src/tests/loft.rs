@@ -47,11 +47,11 @@ fn loft_family(sections: Vec<LoftSection>, smooth: bool, ruled: bool) -> FamilyD
     family.parameters.push(turn);
     family.features = vec![FeatureDefinition {
         id: "loft".into(),
-        operation: FeatureOperation::Loft {
+        operation: FeatureOperation::Loft(LoftOperation {
             sections,
             smooth,
             ruled,
-        },
+        }),
     }];
     family
 }
@@ -333,7 +333,7 @@ fn saved_face_and_wire_profiles_loft_to_native_solids_with_history() {
     let session = Session::new().unwrap();
     for ruled in [false, true] {
         let mut definition = native_profile_family();
-        let FeatureOperation::ProfileLoft { ruled: mode, .. } =
+        let FeatureOperation::ProfileLoft(ProfileLoftOperation { ruled: mode, .. }) =
             &mut definition.features[0].operation
         else {
             panic!()
@@ -399,9 +399,9 @@ fn saved_profile_lofts_reject_bad_counts_duplicates_wrong_shapes_and_open_wires(
         vec!["lower", "absent"],
     ] {
         let mut definition = native_profile_family();
-        let FeatureOperation::ProfileLoft {
+        let FeatureOperation::ProfileLoft(ProfileLoftOperation {
             profiles: sections, ..
-        } = &mut definition.features[0].operation
+        }) = &mut definition.features[0].operation
         else {
             panic!()
         };
@@ -410,14 +410,16 @@ fn saved_profile_lofts_reject_bad_counts_duplicates_wrong_shapes_and_open_wires(
         assert_eq!(session.shape_count().unwrap(), 0);
     }
     let mut definition = native_profile_family();
-    definition.features[2].operation = FeatureOperation::Box {
+    definition.features[2].operation = FeatureOperation::Box(BoxOperation {
         origin: point(0., 0., 20.),
         size: point(1., 1., 1.),
-    };
+    });
     assert!(part(&definition).regenerate(&session).is_err());
     assert_eq!(session.shape_count().unwrap(), 0);
     let mut definition = native_profile_family();
-    let FeatureOperation::SketchWire { sketch } = &definition.features[2].operation else {
+    let FeatureOperation::SketchWire(SketchWireOperation { sketch }) =
+        &definition.features[2].operation
+    else {
         panic!()
     };
     let mut sketch = sketch.clone();
@@ -429,7 +431,8 @@ fn saved_profile_lofts_reject_bad_counts_duplicates_wrong_shapes_and_open_wires(
         end: "edge".into(),
     }];
     sketch.profile = vec!["line".into()];
-    definition.features[2].operation = FeatureOperation::SketchOpenWire { sketch };
+    definition.features[2].operation =
+        FeatureOperation::SketchOpenWire(SketchOpenWireOperation { sketch });
     let error = part(&definition).regenerate(&session).err().unwrap();
     assert!(error.message.contains("closed wires"), "{}", error.message);
     assert_eq!(session.shape_count().unwrap(), 0);
@@ -439,12 +442,12 @@ fn saved_profile_lofts_reject_bad_counts_duplicates_wrong_shapes_and_open_wires(
 fn loft_end_constraints_follow_profile_and_strength_parameters_and_roundtrip() {
     let session = Session::new().unwrap();
     let mut family = native_profile_family();
-    let FeatureOperation::ProfileLoft {
+    let FeatureOperation::ProfileLoft(ProfileLoftOperation {
         ruled,
         start_constraint,
         end_constraint,
         ..
-    } = &mut family.features[0].operation
+    }) = &mut family.features[0].operation
     else {
         panic!()
     };
@@ -498,7 +501,9 @@ fn loft_end_constraints_follow_profile_and_strength_parameters_and_roundtrip() {
         family
     );
     drop(changed);
-    let FeatureOperation::ProfileLoft { ruled, .. } = &mut family.features[0].operation else {
+    let FeatureOperation::ProfileLoft(ProfileLoftOperation { ruled, .. }) =
+        &mut family.features[0].operation
+    else {
         panic!()
     };
     *ruled = true;
@@ -518,12 +523,12 @@ fn independent_loft_strength_rebuilds_only_the_loft_and_changes_geometry() {
     let session = Session::new().unwrap();
     let mut family = native_profile_family();
     family.parameters.push(length_parameter("strength", 20.));
-    let FeatureOperation::ProfileLoft {
+    let FeatureOperation::ProfileLoft(ProfileLoftOperation {
         ruled,
         start_constraint,
         end_constraint,
         ..
-    } = &mut family.features[0].operation
+    }) = &mut family.features[0].operation
     else {
         panic!()
     };
@@ -573,19 +578,20 @@ fn normal_loft_constraints_follow_parameter_driven_profile_plane_edits() {
     });
     for feature in &mut family.features {
         match &mut feature.operation {
-            FeatureOperation::SketchFace { sketch } | FeatureOperation::SketchWire { sketch } => {
+            FeatureOperation::SketchFace(SketchFaceOperation { sketch })
+            | FeatureOperation::SketchWire(SketchWireOperation { sketch }) => {
                 sketch.y_axis = VectorExpr::Components {
                     x: ScalarExpr::Literal(Quantity::scalar(0.)),
                     y: ScalarExpr::Literal(Quantity::scalar(1.)),
                     z: ScalarExpr::Parameter("tilt".into()),
                 };
             }
-            FeatureOperation::ProfileLoft {
+            FeatureOperation::ProfileLoft(ProfileLoftOperation {
                 ruled,
                 start_constraint,
                 end_constraint,
                 ..
-            } => {
+            }) => {
                 *ruled = false;
                 let c = Box::new(LoftEndConstraint {
                     direction: None,
@@ -701,13 +707,13 @@ fn profile_correspondence_tracks_parameters_keeps_history_and_rejects_stale_anch
     let saved = family.clone();
     for invalid in ["stale", "off-boundary", "free", "ruled"] {
         family = saved.clone();
-        let FeatureOperation::ProfileLoft {
+        let FeatureOperation::ProfileLoft(ProfileLoftOperation {
             correspondence,
             start_constraint,
             end_constraint,
             ruled,
             ..
-        } = &mut family.features[0].operation
+        }) = &mut family.features[0].operation
         else {
             panic!()
         };
@@ -740,12 +746,12 @@ fn independent_correspondence_parameter_invalidates_loft_without_rebuilding_prof
     let mut anchor = length_parameter("anchor", 8.);
     anchor.minimum = None;
     family.parameters.push(anchor);
-    let FeatureOperation::ProfileLoft {
+    let FeatureOperation::ProfileLoft(ProfileLoftOperation {
         correspondence,
         ruled,
         start_constraint,
         ..
-    } = &mut family.features[0].operation
+    }) = &mut family.features[0].operation
     else {
         panic!()
     };
@@ -813,7 +819,7 @@ fn loft_seam_inspection_matches_exact_anchors_traversal_and_parameters_without_r
         .family;
     let session = Session::new().unwrap();
     for reverse in [false, true] {
-        let FeatureOperation::ProfileLoft { correspondence, .. } =
+        let FeatureOperation::ProfileLoft(ProfileLoftOperation { correspondence, .. }) =
             &mut family.features[0].operation
         else {
             panic!()
@@ -848,12 +854,12 @@ fn loft_seam_inspection_matches_exact_anchors_traversal_and_parameters_without_r
             assert_eq!(seam.points[1].x > 0., reverse);
         }
     }
-    let FeatureOperation::ProfileLoft {
+    let FeatureOperation::ProfileLoft(ProfileLoftOperation {
         start_constraint,
         end_constraint,
         correspondence,
         ..
-    } = &mut family.features[0].operation
+    }) = &mut family.features[0].operation
     else {
         panic!()
     };
@@ -933,7 +939,7 @@ fn partitioned_loft_matches_different_edge_counts_and_preserves_native_profiles_
     let original = family.clone();
     for invalid in ["missing", "outside", "duplicate", "dimension"] {
         family = original.clone();
-        let FeatureOperation::ProfileLoft { correspondence, .. } =
+        let FeatureOperation::ProfileLoft(ProfileLoftOperation { correspondence, .. }) =
             &mut family.features[0].operation
         else {
             panic!()
@@ -967,7 +973,8 @@ fn split_formulas_invalidate_only_the_loft_and_invalid_edits_keep_the_accepted_r
     let mut parameter = length_parameter("split_y", 8.);
     parameter.minimum = None;
     family.parameters.push(parameter);
-    let FeatureOperation::ProfileLoft { correspondence, .. } = &mut family.features[0].operation
+    let FeatureOperation::ProfileLoft(ProfileLoftOperation { correspondence, .. }) =
+        &mut family.features[0].operation
     else {
         panic!()
     };

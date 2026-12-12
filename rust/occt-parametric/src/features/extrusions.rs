@@ -268,3 +268,128 @@ fn travel_to_face(
     }
     Ok(Some(travel))
 }
+
+fn execute_profile_sweep<'session>(
+    session: &'session Session,
+    operation: &FeatureOperation,
+    parameters: &HashMap<String, ParameterValue>,
+    profile: &Shape<'_>,
+    shapes: &HashMap<String, Shape<'session>>,
+    definitions: &Features<'_>,
+) -> Result<Shape<'session>, ModelError> {
+    // A multi-region sketch face sweeps each face into one solid of a
+    // compound; regions are disjoint, so the solids are too.
+    if session.shape_type(profile)? == ShapeType::Compound {
+        let faces = session.subshapes(profile, ShapeType::Face)?;
+        if faces.is_empty() || session.subshape_count(profile, ShapeType::Solid)? > 0 {
+            return Err(ModelError::new(
+                "sweep input must be a planar face or closed planar wire",
+            ));
+        }
+        let solids = faces
+            .iter()
+            .map(|face| {
+                execute_profile_sweep(session, operation, parameters, face, shapes, definitions)
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        return Ok(session.create_compound(&solids.iter().collect::<Vec<_>>())?);
+    }
+    let temporary_face = match session.shape_type(profile)? {
+        ShapeType::Wire => Some(session.create_face_from_wire(profile)?),
+        ShapeType::Face => None,
+        _ => {
+            return Err(ModelError::new(
+                "sweep input must be a planar face or closed planar wire",
+            ));
+        }
+    };
+    let face = temporary_face.as_ref().unwrap_or(profile);
+    if !session.face_is_planar(face)? || !session.is_valid(face)? {
+        return Err(ModelError::new(
+            "sweep profile must define a valid planar face",
+        ));
+    }
+    let solid = match operation {
+        FeatureOperation::Extrude(ExtrudeOperation {
+            direction, extent, ..
+        }) => execute(
+            session,
+            face,
+            vector(direction, parameters, Dimension::Length)?,
+            extent,
+            parameters,
+            shapes,
+            definitions,
+        )?,
+        FeatureOperation::Revolve(RevolveOperation {
+            origin,
+            axis,
+            angle_radians,
+            extent,
+            ..
+        }) => {
+            let origin = vector(origin, parameters, Dimension::Length)?;
+            let axis = vector(axis, parameters, Dimension::Scalar)?;
+            let angle = scalar(angle_radians, parameters, Dimension::Scalar)?;
+            if matches!(extent, RevolveExtent::Symmetric) {
+                let placed = session.rotate(face, origin, axis, -0.5 * angle)?;
+                let revolved = session.create_revolve_from_face(&placed, origin, axis, angle)?;
+                session.compose_history(&revolved, &placed)?
+            } else {
+                session.create_revolve_from_face(face, origin, axis, angle)?
+            }
+        }
+        _ => unreachable!("only profile sweep operations are dispatched here"),
+    };
+    if session.shape_type(&solid)? != ShapeType::Solid
+        || !session.is_valid(&solid)?
+        || session.volume(&solid)? <= 0.0
+    {
+        return Err(ModelError::new(
+            "profile sweep did not produce a valid solid with positive volume",
+        ));
+    }
+    Ok(solid)
+}
+
+/// Sweeps the profile `input` names by the feature's extrude or revolve.
+fn execute_profile_input<'session>(
+    execution: &Execution<'_, 'session>,
+    input: &str,
+) -> Result<Shape<'session>, ModelError> {
+    let Execution {
+        session,
+        definitions,
+        feature,
+        parameters,
+        shapes,
+        ..
+    } = *execution;
+    execute_profile_sweep(
+        session,
+        &feature.operation,
+        parameters,
+        shape(shapes, input)?,
+        shapes,
+        definitions,
+    )
+    .map_err(|error| error.context(&format!("profile '{input}'")))
+}
+
+impl ExecuteOperation for ExtrudeOperation {
+    fn execute<'session>(
+        &self,
+        execution: &Execution<'_, 'session>,
+    ) -> Result<Shape<'session>, ModelError> {
+        execute_profile_input(execution, &self.input)
+    }
+}
+
+impl ExecuteOperation for RevolveOperation {
+    fn execute<'session>(
+        &self,
+        execution: &Execution<'_, 'session>,
+    ) -> Result<Shape<'session>, ModelError> {
+        execute_profile_input(execution, &self.input)
+    }
+}

@@ -12,6 +12,7 @@
 //! non-gap case fails.
 
 use occt_bridge::{Session, SessionOptions, ShapeType, Vec3};
+use occt_parametric::definition::operations::*;
 use occt_parametric::prelude::*;
 use occt_parametric::{
     AssemblyRelationship, AssemblyRequirement, AssemblyVerificationRule, AxisAngle,
@@ -369,10 +370,10 @@ fn block() -> FamilyDefinition {
         constraints: Vec::new(),
         features: vec![FeatureDefinition {
             id: "body".into(),
-            operation: FeatureOperation::Box {
+            operation: FeatureOperation::Box(BoxOperation {
                 origin: point(zero(), zero(), zero()),
                 size: point(parameter("width"), parameter("depth"), parameter("height")),
-            },
+            }),
         }],
         requirements: Vec::new(),
         datums: vec![

@@ -82,7 +82,7 @@ fn spring(left_handed: bool) -> FamilyDefinition {
     family.features = vec![
         FeatureDefinition {
             id: "coil".into(),
-            operation: FeatureOperation::Helix {
+            operation: FeatureOperation::Helix(HelixOperation {
                 origin: VectorExpr::Literal(VectorQuantity::lengths(
                     0.0,
                     0.0,
@@ -95,17 +95,17 @@ fn spring(left_handed: bool) -> FamilyDefinition {
                 pitch: length(PITCH),
                 turns: ScalarExpr::Parameter("turns".into()),
                 left_handed,
-            },
+            }),
         },
         FeatureDefinition {
             id: "section".into(),
-            operation: FeatureOperation::SketchFace {
+            operation: FeatureOperation::SketchFace(SketchFaceOperation {
                 sketch: Box::new(wire_section()),
-            },
+            }),
         },
         FeatureDefinition {
             id: "body".into(),
-            operation: FeatureOperation::Sweep {
+            operation: FeatureOperation::Sweep(SweepOperation {
                 profile: "section".into(),
                 path: "coil".into(),
                 orientation: SweepOrientation::Binormal {
@@ -115,7 +115,7 @@ fn spring(left_handed: bool) -> FamilyDefinition {
                 scale: None,
                 guide: None,
                 sections: Vec::new(),
-            },
+            }),
         },
     ];
     family
@@ -181,7 +181,9 @@ fn left_handed_springs_mirror_right_handed_ones_and_helices_persist() {
     let a = part(&right).regenerate(&session).unwrap();
     // The left-handed section sits across the mirrored tangent.
     let mut left = left;
-    if let FeatureOperation::SketchFace { sketch } = &mut left.features[1].operation {
+    if let FeatureOperation::SketchFace(SketchFaceOperation { sketch }) =
+        &mut left.features[1].operation
+    {
         let lead = TAU * COIL_RADIUS;
         let norm = lead.hypot(PITCH);
         sketch.y_axis =
@@ -210,7 +212,7 @@ fn left_handed_springs_mirror_right_handed_ones_and_helices_persist() {
 
     // Out-of-range turns fail at the helix without leaking handles.
     let mut bad = spring(false);
-    if let FeatureOperation::Helix { turns, .. } = &mut bad.features[0].operation {
+    if let FeatureOperation::Helix(HelixOperation { turns, .. }) = &mut bad.features[0].operation {
         *turns = scalar(0.0);
     }
     assert!(part(&bad).regenerate(&session).is_err());

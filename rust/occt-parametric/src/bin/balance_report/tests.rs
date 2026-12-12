@@ -23,7 +23,7 @@ fn fixture() -> ModelDocument {
         datums: vec![],
         features: vec![FeatureDefinition {
             id: "body".into(),
-            operation: FeatureOperation::Box {
+            operation: FeatureOperation::Box(BoxOperation {
                 origin: VectorExpr::Literal(VectorQuantity::lengths(
                     0.0,
                     0.0,
@@ -36,7 +36,7 @@ fn fixture() -> ModelDocument {
                     10.0,
                     LengthUnit::Millimeter,
                 )),
-            },
+            }),
         }],
     };
     let mut graph = InstanceGraph::new(&family);

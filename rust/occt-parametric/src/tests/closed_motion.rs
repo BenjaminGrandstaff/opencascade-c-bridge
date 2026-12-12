@@ -129,7 +129,7 @@ fn closed_motion_reports_late_limit_failure_without_generating_geometry() {
         .iter_mut()
         .find(|feature| feature.id == "body")
         .unwrap()
-        .operation = FeatureOperation::Box {
+        .operation = FeatureOperation::Box(BoxOperation {
         origin: VectorExpr::Literal(VectorQuantity::lengths(
             0.0,
             0.0,
@@ -142,7 +142,7 @@ fn closed_motion_reports_late_limit_failure_without_generating_geometry() {
             0.0,
             LengthUnit::Millimeter,
         )),
-    };
+    });
     let mut graph = mechanism(&definition, 10.0, 0.0);
     if let JointKind::Prismatic { distance } =
         &mut graph.assembly.joints.get_mut("slider").unwrap().kind

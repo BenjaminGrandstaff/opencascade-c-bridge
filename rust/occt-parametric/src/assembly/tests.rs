@@ -54,7 +54,7 @@ pub(crate) fn block() -> FamilyDefinition {
         constraints: Vec::new(),
         features: vec![FeatureDefinition {
             id: "body".into(),
-            operation: FeatureOperation::Box {
+            operation: FeatureOperation::Box(BoxOperation {
                 origin: VectorExpr::Literal(VectorQuantity::lengths(
                     0.0,
                     0.0,
@@ -62,7 +62,7 @@ pub(crate) fn block() -> FamilyDefinition {
                     LengthUnit::Millimeter,
                 )),
                 size: point(parameter("width"), parameter("depth"), parameter("height")),
-            },
+            }),
         }],
         requirements: Vec::new(),
         datums: vec![

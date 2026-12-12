@@ -11,10 +11,10 @@ fn at(x: f64, y: f64, z: f64) -> VectorExpr {
 fn block(id: &str, origin: (f64, f64, f64), size: (f64, f64, f64)) -> FeatureDefinition {
     FeatureDefinition {
         id: id.into(),
-        operation: FeatureOperation::Box {
+        operation: FeatureOperation::Box(BoxOperation {
             origin: at(origin.0, origin.1, origin.2),
             size: at(size.0, size.1, size.2),
-        },
+        }),
     }
 }
 fn rod(
@@ -26,12 +26,12 @@ fn rod(
 ) -> FeatureDefinition {
     FeatureDefinition {
         id: id.into(),
-        operation: FeatureOperation::Cylinder {
+        operation: FeatureOperation::Cylinder(CylinderOperation {
             origin: at(origin.0, origin.1, origin.2),
             axis: VectorExpr::Literal(VectorQuantity::scalars(axis.0, axis.1, axis.2)),
             radius: mm(radius),
             height: mm(height),
-        },
+        }),
     }
 }
 fn binary(
@@ -46,7 +46,7 @@ fn binary(
     }
 }
 fn cut(object: String, tool: String) -> FeatureOperation {
-    FeatureOperation::Cut { object, tool }
+    FeatureOperation::Cut(CutOperation { object, tool })
 }
 
 fn family(features: Vec<FeatureDefinition>) -> FamilyDefinition {
@@ -168,19 +168,19 @@ fn gaps_and_faces_sharing_edges_are_not_walls() {
             block("right", (25.0, 0.0, 0.0), (20.0, 20.0, 20.0)),
             FeatureDefinition {
                 id: "pair".into(),
-                operation: FeatureOperation::Compound {
+                operation: FeatureOperation::Compound(CompoundOperation {
                     inputs: vec!["left".into(), "right".into()],
-                },
+                }),
             },
             // An L-bracket: the inside corner's faces share an edge.
             block("base", (0.0, 0.0, 0.0), (40.0, 20.0, 6.0)),
             block("upright", (0.0, 0.0, 0.0), (6.0, 20.0, 30.0)),
             FeatureDefinition {
                 id: "bracket".into(),
-                operation: FeatureOperation::Fuse {
+                operation: FeatureOperation::Fuse(FuseOperation {
                     left: "base".into(),
                     right: "upright".into(),
-                },
+                }),
             },
         ],
         vec![("gap", "pair", 10.0), ("bracket", "bracket", 7.0)],
@@ -209,12 +209,12 @@ fn exact_walls_scale_to_hundreds_of_holes() {
     features.push(rod("hole", (2.5, 2.5, -1.0), (0.0, 0.0, 1.0), 1.0, 7.0));
     let pattern = |id: &str, input: &str, step: (f64, f64, f64)| FeatureDefinition {
         id: id.into(),
-        operation: FeatureOperation::LinearPattern {
+        operation: FeatureOperation::LinearPattern(LinearPatternOperation {
             skip: Vec::new(),
             input: input.into(),
             step: at(step.0, step.1, step.2),
             count: ScalarExpr::Literal(Quantity::scalar(20.0)),
-        },
+        }),
     };
     features.push(pattern("row", "hole", (5.0, 0.0, 0.0)));
     features.push(pattern("holes", "row", (0.0, 5.0, 0.0)));

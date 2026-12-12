@@ -93,7 +93,7 @@ fn family(priority: RequirementPriority, maximum_volume: f64) -> FamilyDefinitio
         features: vec![
             FeatureDefinition {
                 id: "placed".into(),
-                operation: FeatureOperation::Translate {
+                operation: FeatureOperation::Translate(TranslateOperation {
                     input: "body".into(),
                     offset: VectorExpr::Literal(VectorQuantity::lengths(
                         1.0,
@@ -101,11 +101,11 @@ fn family(priority: RequirementPriority, maximum_volume: f64) -> FamilyDefinitio
                         3.0,
                         LengthUnit::Centimeter,
                     )),
-                },
+                }),
             },
             FeatureDefinition {
                 id: "body".into(),
-                operation: FeatureOperation::Box {
+                operation: FeatureOperation::Box(BoxOperation {
                     origin: VectorExpr::Literal(VectorQuantity::lengths(
                         0.0,
                         0.0,
@@ -117,7 +117,7 @@ fn family(priority: RequirementPriority, maximum_volume: f64) -> FamilyDefinitio
                         y: ScalarExpr::Parameter("depth".into()),
                         z: ScalarExpr::Parameter("height".into()),
                     },
-                },
+                }),
             },
         ],
         datums: Vec::new(),

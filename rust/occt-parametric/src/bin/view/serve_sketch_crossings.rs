@@ -1,6 +1,9 @@
 //! One read-only native candidate snapshot per picked curve pair, never per hover.
 use super::*;
-use occt_parametric::{FeatureOperation, PartInstanceProjection, SketchDefinition};
+use occt_parametric::{
+    FeatureOperation, PartInstanceProjection, SketchDefinition, SketchFaceOperation,
+    SketchOpenWireOperation, SketchWireOperation,
+};
 impl Studio {
     pub(super) fn sketch_spline_sample(&self, body: &[u8]) -> Result<Value, String> {
         #[derive(serde::Deserialize)]
@@ -108,9 +111,9 @@ fn query_sketch(
         .find(|f| f.id == feature)
         .ok_or("unknown sketch feature")?;
     let sketch = match &source.operation {
-        FeatureOperation::SketchFace { sketch }
-        | FeatureOperation::SketchWire { sketch }
-        | FeatureOperation::SketchOpenWire { sketch } => sketch,
+        FeatureOperation::SketchFace(SketchFaceOperation { sketch })
+        | FeatureOperation::SketchWire(SketchWireOperation { sketch })
+        | FeatureOperation::SketchOpenWire(SketchOpenWireOperation { sketch }) => sketch,
         _ => return Err("feature has no authored sketch".into()),
     };
     let sketch = if sketch.projections.is_empty() {

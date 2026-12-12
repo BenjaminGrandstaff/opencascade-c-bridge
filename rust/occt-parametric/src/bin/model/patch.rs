@@ -533,9 +533,11 @@ fn apply_family(family: &mut FamilyDefinition, changes: &[&Change]) -> Result<bo
                 expected, changes, ..
             }) => {
                 let sketch = match &mut feature.operation {
-                    FeatureOperation::SketchFace { sketch }
-                    | FeatureOperation::SketchWire { sketch }
-                    | FeatureOperation::SketchOpenWire { sketch } => sketch,
+                    FeatureOperation::SketchFace(SketchFaceOperation { sketch })
+                    | FeatureOperation::SketchWire(SketchWireOperation { sketch })
+                    | FeatureOperation::SketchOpenWire(SketchOpenWireOperation { sketch }) => {
+                        sketch
+                    }
                     _ => {
                         return Err(failure(
                             "patch",

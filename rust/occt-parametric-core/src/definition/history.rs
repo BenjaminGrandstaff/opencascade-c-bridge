@@ -75,34 +75,7 @@ impl FeatureOperation {
     /// The body a modifier works on, which a suppressed modifier passes
     /// through; None for features that make a new body.
     pub fn primary_input(&self) -> Option<&str> {
-        match self {
-            Self::Rib { input, .. }
-            | Self::Translate { input, .. }
-            | Self::Mirror { input, .. }
-            | Self::Scale { input, .. }
-            | Self::Rotate { input, .. }
-            | Self::Thread { input, .. }
-            | Self::Hole { input, .. }
-            | Self::CircularPattern { input, .. }
-            | Self::LinearPattern { input, .. }
-            | Self::CurvePattern { input, .. }
-            | Self::FillPattern { input, .. }
-            | Self::TablePattern { input, .. }
-            | Self::Fillet { input, .. }
-            | Self::VariableFillet { input, .. }
-            | Self::Chamfer { input, .. }
-            | Self::Unify { input, .. }
-            | Self::Split { input, .. }
-            | Self::Offset { input, .. }
-            | Self::Hollow { input, .. }
-            | Self::Draft { input, .. }
-            | Self::RemoveFaces { input, .. }
-            | Self::OffsetFaces { input, .. }
-            | Self::MoveFaces { input, .. } => Some(input),
-            Self::Fuse { left, .. } | Self::Common { left, .. } => Some(left),
-            Self::Cut { object, .. } => Some(object),
-            _ => None,
-        }
+        crate::with_feature_operation!(self, op => op.primary_input())
     }
 }
 
@@ -322,10 +295,10 @@ mod tests {
         ));
         feature(
             id,
-            FeatureOperation::Box {
+            FeatureOperation::Box(BoxOperation {
                 origin: size.clone(),
                 size,
-            },
+            }),
         )
     }
 
@@ -352,22 +325,22 @@ mod tests {
             cube("tool"),
             feature(
                 "notched",
-                FeatureOperation::Cut {
+                FeatureOperation::Cut(CutOperation {
                     object: "base".into(),
                     tool: "tool".into(),
-                },
+                }),
             ),
             feature(
                 "rounded",
-                FeatureOperation::Unify {
+                FeatureOperation::Unify(UnifyOperation {
                     input: "notched".into(),
                     linear_tolerance: radius.clone(),
                     angular_tolerance: ScalarExpr::Literal(Quantity::scalar(0.01)),
-                },
+                }),
             ),
             feature(
                 "moved",
-                FeatureOperation::Translate {
+                FeatureOperation::Translate(TranslateOperation {
                     input: "rounded".into(),
                     offset: VectorExpr::Literal(VectorQuantity::lengths(
                         1.0,
@@ -375,7 +348,7 @@ mod tests {
                         0.0,
                         LengthUnit::Millimeter,
                     )),
-                },
+                }),
             ),
         ];
         family

@@ -103,8 +103,8 @@ fn holed_planar_regions_revolve_into_hollow_toroidal_solids() {
         }
     }
     for feature in &mut document.family.features {
-        if let FeatureOperation::SketchFace { sketch } | FeatureOperation::SketchWire { sketch } =
-            &mut feature.operation
+        if let FeatureOperation::SketchFace(SketchFaceOperation { sketch })
+        | FeatureOperation::SketchWire(SketchWireOperation { sketch }) = &mut feature.operation
         {
             sketch.origin = VectorExpr::Literal(VectorQuantity::lengths(
                 3.0,
@@ -121,7 +121,7 @@ fn holed_planar_regions_revolve_into_hollow_toroidal_solids() {
         std::f64::consts::FRAC_PI_2,
         -std::f64::consts::FRAC_PI_2,
     ] {
-        document.family.features[0].operation = FeatureOperation::Revolve {
+        document.family.features[0].operation = FeatureOperation::Revolve(RevolveOperation {
             input: "region".into(),
             origin: VectorExpr::Literal(VectorQuantity::lengths(
                 0.0,
@@ -132,7 +132,7 @@ fn holed_planar_regions_revolve_into_hollow_toroidal_solids() {
             axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
             angle_radians: ScalarExpr::Literal(Quantity::scalar(angle)),
             extent: RevolveExtent::Symmetric,
-        };
+        });
         let generated = part(&document).regenerate(&session).unwrap();
         let body = generated.shape("body").unwrap();
         assert_eq!(session.shape_type(body).unwrap(), ShapeType::Solid);

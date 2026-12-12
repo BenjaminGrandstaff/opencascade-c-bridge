@@ -49,10 +49,10 @@ fn assembly() {
         datums: vec![],
         features: vec![FeatureDefinition {
             id: "body".into(),
-            operation: FeatureOperation::Box {
+            operation: FeatureOperation::Box(BoxOperation {
                 origin: VectorExpr::Literal(vector(0.0, 0.0, 0.0)),
                 size: VectorExpr::Literal(vector(1.0, 1.0, 1.0)),
-            },
+            }),
         }],
     };
     let mut graph = InstanceGraph::new(&family);

@@ -45,17 +45,17 @@ fn extruded_with(text: &str, options: &DxfImportOptions) -> (f64, crate::dxf::Dx
         features: vec![
             FeatureDefinition {
                 id: "outline".into(),
-                operation: FeatureOperation::SketchFace {
+                operation: FeatureOperation::SketchFace(SketchFaceOperation {
                     sketch: Box::new(import.sketch),
-                },
+                }),
             },
             FeatureDefinition {
                 id: "plate".into(),
-                operation: FeatureOperation::Extrude {
+                operation: FeatureOperation::Extrude(ExtrudeOperation {
                     input: "outline".into(),
                     direction: at(0.0, 0.0, 5.0),
                     extent: Default::default(),
-                },
+                }),
             },
         ],
         requirements: vec![],

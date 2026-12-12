@@ -29,13 +29,13 @@ fn sweep_family(
             FeatureDefinition {
                 id: "profile".into(),
                 operation: if wire {
-                    FeatureOperation::SketchWire {
+                    FeatureOperation::SketchWire(SketchWireOperation {
                         sketch: Box::new(sketch),
-                    }
+                    })
                 } else {
-                    FeatureOperation::SketchFace {
+                    FeatureOperation::SketchFace(SketchFaceOperation {
                         sketch: Box::new(sketch),
-                    }
+                    })
                 },
             },
         ],
@@ -71,7 +71,7 @@ fn extrudes_line_arc_and_circle_faces_and_wires_to_exact_solids() {
                 let definition = sweep_family(
                     sketch.clone(),
                     wire,
-                    FeatureOperation::Extrude {
+                    FeatureOperation::Extrude(ExtrudeOperation {
                         extent: ExtrudeExtent::Distance,
                         input: "profile".into(),
                         direction: VectorExpr::Literal(VectorQuantity::lengths(
@@ -80,7 +80,7 @@ fn extrudes_line_arc_and_circle_faces_and_wires_to_exact_solids() {
                             height,
                             LengthUnit::Millimeter,
                         )),
-                    },
+                    }),
                 );
                 let generated = PartInstance {
                     id: "part".into(),
@@ -133,13 +133,13 @@ fn revolves_offset_circle_profiles_into_full_and_signed_partial_tori() {
             let definition = sweep_family(
                 sketch.clone(),
                 wire,
-                FeatureOperation::Revolve {
+                FeatureOperation::Revolve(RevolveOperation {
                     extent: RevolveExtent::Angle,
                     input: "profile".into(),
                     origin: sketch.origin.clone(),
                     axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 2.0)),
                     angle_radians: ScalarExpr::Literal(Quantity::scalar(angle)),
-                },
+                }),
             );
             let generated = PartInstance {
                 id: "part".into(),
@@ -178,15 +178,15 @@ fn sweep_parameters_rebuild_solids_and_reuse_unchanged_profiles() {
             sketch.points[0].x = length(3.0);
             sketch.points[1].x = length(4.0);
             sketch.y_axis = VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0));
-            FeatureOperation::Revolve {
+            FeatureOperation::Revolve(RevolveOperation {
                 extent: RevolveExtent::Angle,
                 input: "profile".into(),
                 origin: sketch.origin.clone(),
                 axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
                 angle_radians: ScalarExpr::Parameter("amount".into()),
-            }
+            })
         } else {
-            FeatureOperation::Extrude {
+            FeatureOperation::Extrude(ExtrudeOperation {
                 extent: ExtrudeExtent::Distance,
                 input: "profile".into(),
                 direction: VectorExpr::Components {
@@ -194,7 +194,7 @@ fn sweep_parameters_rebuild_solids_and_reuse_unchanged_profiles() {
                     y: length(0.0),
                     z: ScalarExpr::Parameter("amount".into()),
                 },
-            }
+            })
         };
         let mut definition = sweep_family(sketch, true, operation);
         let value = |amount| {
@@ -243,7 +243,7 @@ fn sweep_parameters_rebuild_solids_and_reuse_unchanged_profiles() {
 fn invalid_sweep_values_and_inputs_fail_without_leaking_profiles() {
     let session = Session::new().unwrap();
     for operation in [
-        FeatureOperation::Extrude {
+        FeatureOperation::Extrude(ExtrudeOperation {
             extent: ExtrudeExtent::Distance,
             input: "profile".into(),
             direction: VectorExpr::Literal(VectorQuantity::lengths(
@@ -252,8 +252,8 @@ fn invalid_sweep_values_and_inputs_fail_without_leaking_profiles() {
                 0.0,
                 LengthUnit::Millimeter,
             )),
-        },
-        FeatureOperation::Extrude {
+        }),
+        FeatureOperation::Extrude(ExtrudeOperation {
             extent: ExtrudeExtent::Distance,
             input: "profile".into(),
             direction: VectorExpr::Literal(VectorQuantity::lengths(
@@ -262,20 +262,20 @@ fn invalid_sweep_values_and_inputs_fail_without_leaking_profiles() {
                 0.0,
                 LengthUnit::Millimeter,
             )),
-        },
-        FeatureOperation::Extrude {
+        }),
+        FeatureOperation::Extrude(ExtrudeOperation {
             extent: ExtrudeExtent::Distance,
             input: "profile".into(),
             direction: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
-        },
-        FeatureOperation::Revolve {
+        }),
+        FeatureOperation::Revolve(RevolveOperation {
             extent: RevolveExtent::Angle,
             input: "profile".into(),
             origin: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 0.0)),
             axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
             angle_radians: ScalarExpr::Literal(Quantity::scalar(1.0)),
-        },
-        FeatureOperation::Revolve {
+        }),
+        FeatureOperation::Revolve(RevolveOperation {
             extent: RevolveExtent::Angle,
             input: "profile".into(),
             origin: rectangle().origin,
@@ -286,21 +286,21 @@ fn invalid_sweep_values_and_inputs_fail_without_leaking_profiles() {
                 LengthUnit::Millimeter,
             )),
             angle_radians: ScalarExpr::Literal(Quantity::scalar(1.0)),
-        },
-        FeatureOperation::Revolve {
+        }),
+        FeatureOperation::Revolve(RevolveOperation {
             extent: RevolveExtent::Angle,
             input: "profile".into(),
             origin: rectangle().origin,
             axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
             angle_radians: length(1.0),
-        },
-        FeatureOperation::Revolve {
+        }),
+        FeatureOperation::Revolve(RevolveOperation {
             extent: RevolveExtent::Angle,
             input: "missing".into(),
             origin: rectangle().origin,
             axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
             angle_radians: ScalarExpr::Literal(Quantity::scalar(1.0)),
-        },
+        }),
     ] {
         let definition = sweep_family(rectangle(), true, operation);
         assert!(
@@ -318,7 +318,7 @@ fn invalid_sweep_values_and_inputs_fail_without_leaking_profiles() {
     let mut definition = sweep_family(
         rectangle(),
         true,
-        FeatureOperation::Extrude {
+        FeatureOperation::Extrude(ExtrudeOperation {
             extent: ExtrudeExtent::Distance,
             input: "profile".into(),
             direction: VectorExpr::Literal(VectorQuantity::lengths(
@@ -327,9 +327,9 @@ fn invalid_sweep_values_and_inputs_fail_without_leaking_profiles() {
                 1.0,
                 LengthUnit::Millimeter,
             )),
-        },
+        }),
     );
-    definition.features[1].operation = FeatureOperation::Box {
+    definition.features[1].operation = FeatureOperation::Box(BoxOperation {
         origin: rectangle().origin,
         size: VectorExpr::Literal(VectorQuantity::lengths(
             1.0,
@@ -337,7 +337,7 @@ fn invalid_sweep_values_and_inputs_fail_without_leaking_profiles() {
             1.0,
             LengthUnit::Millimeter,
         )),
-    };
+    });
     let error = PartInstance {
         id: "part".into(),
         definition: &definition,
@@ -354,7 +354,7 @@ fn invalid_sweep_values_and_inputs_fail_without_leaking_profiles() {
 #[test]
 fn schema_twenty_eight_round_trips_sweeps_and_migrates_sketch_documents() {
     for operation in [
-        FeatureOperation::Extrude {
+        FeatureOperation::Extrude(ExtrudeOperation {
             extent: ExtrudeExtent::Distance,
             input: "profile".into(),
             direction: VectorExpr::Literal(VectorQuantity::lengths(
@@ -363,8 +363,8 @@ fn schema_twenty_eight_round_trips_sweeps_and_migrates_sketch_documents() {
                 2.0,
                 LengthUnit::Millimeter,
             )),
-        },
-        FeatureOperation::Revolve {
+        }),
+        FeatureOperation::Revolve(RevolveOperation {
             extent: RevolveExtent::Angle,
             input: "profile".into(),
             origin: VectorExpr::Literal(VectorQuantity::lengths(
@@ -375,7 +375,7 @@ fn schema_twenty_eight_round_trips_sweeps_and_migrates_sketch_documents() {
             )),
             axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 1.0, 0.0)),
             angle_radians: ScalarExpr::Literal(Quantity::scalar(std::f64::consts::TAU)),
-        },
+        }),
     ] {
         let definition = sweep_family(circular_profile(), true, operation);
         let mut graph = InstanceGraph::new(&definition);
@@ -405,7 +405,7 @@ fn extrusion_limit_family(extent: ExtrudeExtent, z: f64, size: f64, sign: f64) -
     let mut definition = sweep_family(
         circular_profile(),
         false,
-        FeatureOperation::Extrude {
+        FeatureOperation::Extrude(ExtrudeOperation {
             input: "profile".into(),
             direction: VectorExpr::Literal(VectorQuantity::lengths(
                 0.0,
@@ -414,11 +414,11 @@ fn extrusion_limit_family(extent: ExtrudeExtent, z: f64, size: f64, sign: f64) -
                 LengthUnit::Millimeter,
             )),
             extent,
-        },
+        }),
     );
     definition.features.push(FeatureDefinition {
         id: "limit".into(),
-        operation: FeatureOperation::Box {
+        operation: FeatureOperation::Box(BoxOperation {
             origin: VectorExpr::Literal(VectorQuantity::lengths(
                 -size / 2.0,
                 -size / 2.0,
@@ -431,7 +431,7 @@ fn extrusion_limit_family(extent: ExtrudeExtent, z: f64, size: f64, sign: f64) -
                 2.0,
                 LengthUnit::Millimeter,
             )),
-        },
+        }),
     });
     definition
 }
@@ -588,10 +588,10 @@ fn extrusion_limits_reject_partial_backward_ambiguous_and_missing_faces() {
 fn extrusion_face_limit_tracks_parameters_and_named_reference() {
     let session = Session::new().unwrap();
     let mut definition = extrusion_limit_family(limiting_face(Extremum::Maximum), 0.0, 20.0, 1.0);
-    let FeatureOperation::Extrude {
+    let FeatureOperation::Extrude(ExtrudeOperation {
         extent: ExtrudeExtent::UpToFace { face, .. },
         ..
-    } = &mut definition.features[0].operation
+    }) = &mut definition.features[0].operation
     else {
         panic!()
     };
@@ -608,7 +608,8 @@ fn extrusion_face_limit_tracks_parameters_and_named_reference() {
         minimum: None,
         maximum: None,
     });
-    let FeatureOperation::Box { origin, .. } = &mut definition.features[2].operation else {
+    let FeatureOperation::Box(BoxOperation { origin, .. }) = &mut definition.features[2].operation
+    else {
         panic!()
     };
     *origin = VectorExpr::Components {
@@ -666,7 +667,9 @@ fn extrusion_face_limit_tracks_parameters_and_named_reference() {
 fn geometric_extrusion_accepts_oblique_travel_and_legacy_distance_defaults() {
     let session = Session::new().unwrap();
     let mut definition = extrusion_limit_family(limiting_face(Extremum::Minimum), 10.0, 40.0, 1.0);
-    let FeatureOperation::Extrude { direction, .. } = &mut definition.features[0].operation else {
+    let FeatureOperation::Extrude(ExtrudeOperation { direction, .. }) =
+        &mut definition.features[0].operation
+    else {
         panic!()
     };
     *direction = VectorExpr::Literal(VectorQuantity::lengths(
@@ -705,10 +708,10 @@ fn geometric_extrusion_accepts_oblique_travel_and_legacy_distance_defaults() {
     let restored: FeatureOperation = serde_json::from_value(legacy).unwrap();
     assert!(matches!(
         restored,
-        FeatureOperation::Extrude {
+        FeatureOperation::Extrude(ExtrudeOperation {
             extent: ExtrudeExtent::Distance,
             ..
-        }
+        })
     ));
     assert_eq!(session.shape_count().unwrap(), 0);
 }
@@ -726,7 +729,7 @@ fn inclined_and_spherical_limits_regenerate_with_exact_cap_volumes() {
             1.0,
         );
         let operation = if spherical {
-            FeatureOperation::Sphere {
+            FeatureOperation::Sphere(SphereOperation {
                 center: VectorExpr::Literal(VectorQuantity::lengths(
                     0.,
                     0.,
@@ -734,9 +737,9 @@ fn inclined_and_spherical_limits_regenerate_with_exact_cap_volumes() {
                     LengthUnit::Millimeter,
                 )),
                 radius: length(5.),
-            }
+            })
         } else {
-            FeatureOperation::Rotate {
+            FeatureOperation::Rotate(RotateOperation {
                 input: "limit".into(),
                 origin: VectorExpr::Literal(VectorQuantity::lengths(
                     0.,
@@ -746,7 +749,7 @@ fn inclined_and_spherical_limits_regenerate_with_exact_cap_volumes() {
                 )),
                 axis: VectorExpr::Literal(VectorQuantity::scalars(0., 1., 0.)),
                 angle_radians: ScalarExpr::Literal(Quantity::scalar(0.4)),
-            }
+            })
         };
         definition.features.push(FeatureDefinition {
             id: "curved".into(),
@@ -801,14 +804,14 @@ fn next_face_rejects_crossing_limits_but_explicit_limit_resolves_them() {
         VectorExpr::Literal(VectorQuantity::lengths(0., 0., 10., LengthUnit::Millimeter));
     definition.features.push(FeatureDefinition {
         id: "plane".into(),
-        operation: FeatureOperation::SketchFace {
+        operation: FeatureOperation::SketchFace(SketchFaceOperation {
             sketch: Box::new(plane),
-        },
+        }),
     });
     for (id, angle) in [("a", 0.4), ("b", -0.4)] {
         definition.features.push(FeatureDefinition {
             id: id.into(),
-            operation: FeatureOperation::Rotate {
+            operation: FeatureOperation::Rotate(RotateOperation {
                 input: "plane".into(),
                 origin: VectorExpr::Literal(VectorQuantity::lengths(
                     0.,
@@ -818,15 +821,15 @@ fn next_face_rejects_crossing_limits_but_explicit_limit_resolves_them() {
                 )),
                 axis: VectorExpr::Literal(VectorQuantity::scalars(0., 1., 0.)),
                 angle_radians: ScalarExpr::Literal(Quantity::scalar(angle)),
-            },
+            }),
         });
     }
     definition.features.push(FeatureDefinition {
         id: "limits".into(),
-        operation: FeatureOperation::Sew {
+        operation: FeatureOperation::Sew(SewOperation {
             inputs: vec!["a".into(), "b".into()],
             tolerance: length(1e-7),
-        },
+        }),
     });
     let error = PartInstance {
         id: "part".into(),
@@ -839,7 +842,9 @@ fn next_face_rejects_crossing_limits_but_explicit_limit_resolves_them() {
     .unwrap();
     assert!(error.message.contains("limits cross"), "{}", error.message);
     assert_eq!(session.shape_count().unwrap(), 0);
-    let FeatureOperation::Extrude { extent, .. } = &mut definition.features[0].operation else {
+    let FeatureOperation::Extrude(ExtrudeOperation { extent, .. }) =
+        &mut definition.features[0].operation
+    else {
         panic!()
     };
     *extent = ExtrudeExtent::UpToFace {

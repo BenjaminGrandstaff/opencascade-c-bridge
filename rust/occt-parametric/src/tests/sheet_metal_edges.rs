@@ -62,17 +62,17 @@ fn family(sheet: SheetMetalDefinition) -> FamilyDefinition {
     family.features = vec![
         FeatureDefinition {
             id: "folded".into(),
-            operation: FeatureOperation::SheetMetal {
+            operation: FeatureOperation::SheetMetal(SheetMetalOperation {
                 definition: Box::new(sheet),
-            },
+            }),
         },
         FeatureDefinition {
             id: "flat".into(),
-            operation: FeatureOperation::SheetMetalFlat {
+            operation: FeatureOperation::SheetMetalFlat(SheetMetalFlatOperation {
                 input: "folded".into(),
                 neutral_factor: ScalarExpr::Literal(Quantity::scalar(0.5)),
                 bend_table: None,
-            },
+            }),
         },
     ];
     family

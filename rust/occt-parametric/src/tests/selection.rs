@@ -139,7 +139,7 @@ fn semantic_history_selector_survives_serialization_and_drives_fillet() {
     definition.requirements.clear();
     definition.features.push(FeatureDefinition {
         id: "filleted".into(),
-        operation: FeatureOperation::Fillet {
+        operation: FeatureOperation::Fillet(FilletOperation {
             input: "placed".into(),
             edges: vec![EdgeSelector::History {
                 source_feature: "body".into(),
@@ -158,7 +158,7 @@ fn semantic_history_selector_survives_serialization_and_drives_fillet() {
                 relation: SemanticHistoryRelation::Modified,
             }],
             radius: ScalarExpr::Literal(Quantity::length(1.0, LengthUnit::Millimeter)),
-        },
+        }),
     });
     let mut graph = InstanceGraph::new(&definition);
     graph.add_base("part", HashMap::new(), "test").unwrap();
@@ -192,11 +192,11 @@ fn kernel_failures_name_the_feature_and_selector_at_fault() {
     // but not the 30 mm edge beside the 10 mm face.
     definition.features.push(FeatureDefinition {
         id: "round".into(),
-        operation: FeatureOperation::Fillet {
+        operation: FeatureOperation::Fillet(FilletOperation {
             input: "body".into(),
             edges: vec![nearest_edge(5.0, 0.0, 30.0), nearest_edge(10.0, 20.0, 15.0)],
             radius: ScalarExpr::Literal(Quantity::length(12.0, LengthUnit::Millimeter)),
-        },
+        }),
     });
     let instance = PartInstance {
         id: "rounded".into(),
@@ -270,7 +270,7 @@ fn ambiguous_semantic_selector_fails_and_cleans_temporary_shapes() {
     definition.requirements.clear();
     definition.features.push(FeatureDefinition {
         id: "ambiguous-fillet".into(),
-        operation: FeatureOperation::Fillet {
+        operation: FeatureOperation::Fillet(FilletOperation {
             input: "body".into(),
             edges: vec![EdgeSelector::NearestCenter {
                 target: VectorExpr::Literal(VectorQuantity::lengths(
@@ -285,7 +285,7 @@ fn ambiguous_semantic_selector_fails_and_cleans_temporary_shapes() {
                 )),
             }],
             radius: ScalarExpr::Literal(Quantity::length(1.0, LengthUnit::Millimeter)),
-        },
+        }),
     });
     let instance = PartInstance {
         id: "ambiguous".into(),
@@ -306,7 +306,7 @@ fn extremum_selector_chamfers_multiple_edges_without_topology_indices() {
     definition.requirements.clear();
     definition.features.push(FeatureDefinition {
         id: "top-chamfer".into(),
-        operation: FeatureOperation::Chamfer {
+        operation: FeatureOperation::Chamfer(ChamferOperation {
             input: "body".into(),
             edges: vec![EdgeSelector::AtExtreme {
                 axis: CoordinateAxis::Z,
@@ -314,7 +314,7 @@ fn extremum_selector_chamfers_multiple_edges_without_topology_indices() {
                 tolerance: ScalarExpr::Literal(Quantity::length(0.001, LengthUnit::Millimeter)),
             }],
             distance: ScalarExpr::Literal(Quantity::length(1.0, LengthUnit::Millimeter)),
-        },
+        }),
     });
     let instance = PartInstance {
         id: "multi-edge".into(),
@@ -337,7 +337,7 @@ fn face_extremum_selector_opens_the_top_of_a_hollow_part() {
     definition.requirements.clear();
     definition.features.push(FeatureDefinition {
         id: "open-shell".into(),
-        operation: FeatureOperation::Hollow {
+        operation: FeatureOperation::Hollow(HollowOperation {
             input: "body".into(),
             faces: vec![FaceSelector::AtExtreme {
                 axis: CoordinateAxis::Z,
@@ -346,7 +346,7 @@ fn face_extremum_selector_opens_the_top_of_a_hollow_part() {
             }],
             thickness: ScalarExpr::Literal(Quantity::length(-1.0, LengthUnit::Millimeter)),
             tolerance: ScalarExpr::Literal(Quantity::length(0.001, LengthUnit::Millimeter)),
-        },
+        }),
     });
     let mut graph = InstanceGraph::new(&definition);
     graph.add_base("hollow", HashMap::new(), "test").unwrap();
@@ -369,7 +369,7 @@ fn orientation_selector_tracks_a_face_after_feature_rotation() {
     definition.requirements.clear();
     definition.features.push(FeatureDefinition {
         id: "rotated".into(),
-        operation: FeatureOperation::Rotate {
+        operation: FeatureOperation::Rotate(RotateOperation {
             input: "body".into(),
             origin: VectorExpr::Literal(VectorQuantity::lengths(
                 0.0,
@@ -379,11 +379,11 @@ fn orientation_selector_tracks_a_face_after_feature_rotation() {
             )),
             axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 1.0, 0.0)),
             angle_radians: ScalarExpr::Literal(Quantity::scalar(std::f64::consts::FRAC_PI_2)),
-        },
+        }),
     });
     definition.features.push(FeatureDefinition {
         id: "oriented-shell".into(),
-        operation: FeatureOperation::Hollow {
+        operation: FeatureOperation::Hollow(HollowOperation {
             input: "rotated".into(),
             faces: vec![FaceSelector::NormalAligned {
                 direction: VectorExpr::Literal(VectorQuantity::scalars(1.0, 0.0, 0.0)),
@@ -391,7 +391,7 @@ fn orientation_selector_tracks_a_face_after_feature_rotation() {
             }],
             thickness: ScalarExpr::Literal(Quantity::length(-1.0, LengthUnit::Millimeter)),
             tolerance: ScalarExpr::Literal(Quantity::length(0.001, LengthUnit::Millimeter)),
-        },
+        }),
     });
     let mut graph = InstanceGraph::new(&definition);
     graph.add_base("oriented", HashMap::new(), "test").unwrap();
@@ -416,7 +416,7 @@ fn adjacency_selector_finds_face_shared_by_semantic_edge_set() {
     definition.requirements.clear();
     definition.features.push(FeatureDefinition {
         id: "adjacent-shell".into(),
-        operation: FeatureOperation::Hollow {
+        operation: FeatureOperation::Hollow(HollowOperation {
             input: "body".into(),
             faces: vec![FaceSelector::AdjacentToEdges {
                 edges: Box::new(EdgeSelector::AtExtreme {
@@ -428,7 +428,7 @@ fn adjacency_selector_finds_face_shared_by_semantic_edge_set() {
             }],
             thickness: ScalarExpr::Literal(Quantity::length(-1.0, LengthUnit::Millimeter)),
             tolerance: ScalarExpr::Literal(Quantity::length(0.001, LengthUnit::Millimeter)),
-        },
+        }),
     });
     let instance = PartInstance {
         id: "adjacent".into(),
@@ -580,14 +580,14 @@ fn longest_edge_selector_drives_chamfer_and_rejects_disallowed_ties() {
     definition.requirements.clear();
     definition.features.push(FeatureDefinition {
         id: "long-edge-chamfer".into(),
-        operation: FeatureOperation::Chamfer {
+        operation: FeatureOperation::Chamfer(ChamferOperation {
             input: "body".into(),
             edges: vec![EdgeSelector::Longest {
                 allow_ties: true,
                 relative_tolerance: ScalarExpr::Literal(Quantity::scalar(1e-9)),
             }],
             distance: ScalarExpr::Literal(Quantity::length(1.0, LengthUnit::Millimeter)),
-        },
+        }),
     });
     let instance = PartInstance {
         id: "longest-edges".into(),
@@ -628,7 +628,7 @@ fn circular_and_curvature_radius_selectors_drive_cylinder_chamfers() {
         features: vec![
             FeatureDefinition {
                 id: "cylinder".into(),
-                operation: FeatureOperation::Cylinder {
+                operation: FeatureOperation::Cylinder(CylinderOperation {
                     origin: VectorExpr::Literal(VectorQuantity::lengths(
                         0.0,
                         0.0,
@@ -638,33 +638,33 @@ fn circular_and_curvature_radius_selectors_drive_cylinder_chamfers() {
                     axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
                     radius: ScalarExpr::Literal(Quantity::length(2.0, LengthUnit::Millimeter)),
                     height: ScalarExpr::Literal(Quantity::length(5.0, LengthUnit::Millimeter)),
-                },
+                }),
             },
             FeatureDefinition {
                 id: "rim-chamfer".into(),
-                operation: FeatureOperation::Chamfer {
+                operation: FeatureOperation::Chamfer(ChamferOperation {
                     input: "cylinder".into(),
                     edges: vec![EdgeSelector::CircularRadius {
                         minimum: ScalarExpr::Literal(Quantity::length(1.9, LengthUnit::Millimeter)),
                         maximum: ScalarExpr::Literal(Quantity::length(2.1, LengthUnit::Millimeter)),
                     }],
                     distance: ScalarExpr::Literal(Quantity::length(0.25, LengthUnit::Millimeter)),
-                },
+                }),
             },
             FeatureDefinition {
                 id: "curvature-chamfer".into(),
-                operation: FeatureOperation::Chamfer {
+                operation: FeatureOperation::Chamfer(ChamferOperation {
                     input: "cylinder".into(),
                     edges: vec![EdgeSelector::CurvatureRadius {
                         minimum: ScalarExpr::Literal(Quantity::length(1.9, LengthUnit::Millimeter)),
                         maximum: ScalarExpr::Literal(Quantity::length(2.1, LengthUnit::Millimeter)),
                     }],
                     distance: ScalarExpr::Literal(Quantity::length(0.25, LengthUnit::Millimeter)),
-                },
+                }),
             },
             FeatureDefinition {
                 id: "full-curve-chamfer".into(),
-                operation: FeatureOperation::Chamfer {
+                operation: FeatureOperation::Chamfer(ChamferOperation {
                     input: "cylinder".into(),
                     edges: vec![EdgeSelector::CurvatureRadiusRange {
                         minimum: ScalarExpr::Literal(Quantity::length(1.9, LengthUnit::Millimeter)),
@@ -673,7 +673,7 @@ fn circular_and_curvature_radius_selectors_drive_cylinder_chamfers() {
                         require_entire_edge: true,
                     }],
                     distance: ScalarExpr::Literal(Quantity::length(0.25, LengthUnit::Millimeter)),
-                },
+                }),
             },
         ],
         datums: Vec::new(),

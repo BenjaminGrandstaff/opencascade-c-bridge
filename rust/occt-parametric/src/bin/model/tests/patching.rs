@@ -22,7 +22,7 @@ fn guarded_feature_edits_preserve_requirements_and_record_actual_changes() {
     let model = fixture();
     let expected = model.family.features[1].clone();
     let mut replacement = expected.clone();
-    if let FeatureOperation::Box { size, .. } = &mut replacement.operation {
+    if let FeatureOperation::Box(BoxOperation { size, .. }) = &mut replacement.operation {
         *size = VectorExpr::Components {
             x: mm(60.0),
             y: ScalarExpr::Parameter("thickness".into()),
@@ -80,18 +80,18 @@ fn guarded_additions_removal_and_new_intent_validate_as_one_transaction() {
     let mut model = fixture();
     let unused = FeatureDefinition {
         id: "unused".into(),
-        operation: FeatureOperation::Sphere {
+        operation: FeatureOperation::Sphere(SphereOperation {
             center: point(100.0, 0.0, 0.0),
             radius: mm(1.0),
-        },
+        }),
     };
     model.family.features.push(unused.clone());
     let added = FeatureDefinition {
         id: "extra".into(),
-        operation: FeatureOperation::Sphere {
+        operation: FeatureOperation::Sphere(SphereOperation {
             center: point(100.0, 0.0, 0.0),
             radius: ScalarExpr::Parameter("extra_radius".into()),
-        },
+        }),
     };
     let parameter = ParameterDefinition {
         id: "extra_radius".into(),

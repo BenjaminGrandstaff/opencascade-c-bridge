@@ -23,10 +23,10 @@ fn feature(id: &str, operation: FeatureOperation) -> FeatureDefinition {
 fn block(id: &str, origin: [f64; 3], size: [f64; 3]) -> FeatureDefinition {
     feature(
         id,
-        FeatureOperation::Box {
+        FeatureOperation::Box(BoxOperation {
             origin: point(origin[0], origin[1], origin[2]),
             size: point(size[0], size[1], size[2]),
-        },
+        }),
     )
 }
 #[allow(clippy::too_many_arguments)]
@@ -42,7 +42,7 @@ fn joint(
 ) -> FeatureDefinition {
     feature(
         "joint",
-        FeatureOperation::FastenedJoint {
+        FeatureOperation::FastenedJoint(FastenedJointOperation {
             stack: stack.iter().map(|s| s.to_string()).collect(),
             positions: positions.iter().map(|p| point(p[0], p[1], p[2])).collect(),
             axis: direction(axis[0], axis[1], axis[2]),
@@ -53,16 +53,16 @@ fn joint(
             clearance: None,
             length: screw_length.map(length),
             engagement: None,
-        },
+        }),
     )
 }
 fn holes(id: &str, input: &str) -> FeatureDefinition {
     feature(
         id,
-        FeatureOperation::JointHoles {
+        FeatureOperation::JointHoles(JointHolesOperation {
             joint: "joint".into(),
             input: input.into(),
-        },
+        }),
     )
 }
 fn standard(
@@ -73,13 +73,13 @@ fn standard(
 ) -> FeatureDefinition {
     feature(
         id,
-        FeatureOperation::StandardPart {
+        FeatureOperation::StandardPart(StandardPartOperation {
             part,
             nominal_diameter: length(nominal),
             length: size.map(length),
             origin: point(500.0, 0.0, 0.0),
             axis: direction(0.0, 0.0, 1.0),
-        },
+        }),
     )
 }
 fn family(features: Vec<FeatureDefinition>) -> FamilyDefinition {
@@ -328,14 +328,14 @@ fn joint_holes_follow_edits_to_the_stack() {
         block("base", [0.0, 0.0, 0.0], [60.0, 40.0, 8.0]),
         feature(
             "lid",
-            FeatureOperation::Box {
+            FeatureOperation::Box(BoxOperation {
                 origin: point(0.0, 0.0, 8.0),
                 size: VectorExpr::Components {
                     x: length(60.0),
                     y: length(40.0),
                     z: ScalarExpr::Parameter("lid".into()),
                 },
-            },
+            }),
         ),
         joint(
             &["lid", "base"],

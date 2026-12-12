@@ -47,7 +47,7 @@ pub(crate) fn function_chain_case() -> Outcome {
             }
             let last = format!("link-{}", LINKS - 1);
             for feature in &mut definition.features {
-                if let FeatureOperation::Box { size, .. } = &mut feature.operation {
+                if let FeatureOperation::Box(BoxOperation { size, .. }) = &mut feature.operation {
                     *size = VectorExpr::Components {
                         x: ScalarExpr::Parameter(last.clone()),
                         y: ScalarExpr::Parameter("depth".into()),

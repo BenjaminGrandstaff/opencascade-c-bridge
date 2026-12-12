@@ -54,35 +54,35 @@ fn round_family() -> FamilyDefinition {
     family.features = vec![
         FeatureDefinition {
             id: "sphere".into(),
-            operation: FeatureOperation::Sphere {
+            operation: FeatureOperation::Sphere(SphereOperation {
                 center: VectorExpr::Parameter("center".into()),
                 radius: ScalarExpr::Parameter("radius".into()),
-            },
+            }),
         },
         FeatureDefinition {
             id: "sphere-moved".into(),
-            operation: FeatureOperation::Translate {
+            operation: FeatureOperation::Translate(TranslateOperation {
                 input: "sphere".into(),
                 offset: point(10.0, 20.0, 30.0),
-            },
+            }),
         },
         // Dependency order is intentionally reversed here.
         FeatureDefinition {
             id: "cone-moved".into(),
-            operation: FeatureOperation::Translate {
+            operation: FeatureOperation::Translate(TranslateOperation {
                 input: "cone".into(),
                 offset: point(0.0, 20.0, 0.0),
-            },
+            }),
         },
         FeatureDefinition {
             id: "cone".into(),
-            operation: FeatureOperation::Cone {
+            operation: FeatureOperation::Cone(ConeOperation {
                 origin: VectorExpr::Parameter("origin".into()),
                 axis: VectorExpr::Parameter("axis".into()),
                 base_radius: ScalarExpr::Parameter("base".into()),
                 top_radius: ScalarExpr::Parameter("top".into()),
                 height: ScalarExpr::Parameter("height".into()),
-            },
+            }),
         },
     ];
     family
@@ -340,21 +340,21 @@ fn round_features_persist_migrate_merge_and_reject_bad_geometry_or_dimensions() 
     );
     assert!(invalid.regenerate(&session).is_err());
     for operation in [
-        FeatureOperation::Sphere {
+        FeatureOperation::Sphere(SphereOperation {
             center: point(0.0, 0.0, 0.0),
             radius: ScalarExpr::Literal(Quantity::scalar(1.0)),
-        },
-        FeatureOperation::Sphere {
+        }),
+        FeatureOperation::Sphere(SphereOperation {
             center: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 0.0)),
             radius: mm(1.0),
-        },
-        FeatureOperation::Cone {
+        }),
+        FeatureOperation::Cone(ConeOperation {
             origin: point(0.0, 0.0, 0.0),
             axis: point(0.0, 0.0, 1.0),
             base_radius: mm(1.0),
             top_radius: mm(0.0),
             height: mm(1.0),
-        },
+        }),
     ] {
         let mut bad = family.clone();
         bad.features = vec![FeatureDefinition {
@@ -372,11 +372,15 @@ fn round_features_persist_migrate_merge_and_reject_bad_geometry_or_dimensions() 
     assert_eq!(loaded.schema_version, CURRENT_SCHEMA_VERSION);
     let mut left = base.clone();
     let mut right = base.clone();
-    let FeatureOperation::Sphere { radius, .. } = &mut left.family.features[0].operation else {
+    let FeatureOperation::Sphere(SphereOperation { radius, .. }) =
+        &mut left.family.features[0].operation
+    else {
         panic!()
     };
     *radius = mm(7.0);
-    let FeatureOperation::Cone { height, .. } = &mut right.family.features[3].operation else {
+    let FeatureOperation::Cone(ConeOperation { height, .. }) =
+        &mut right.family.features[3].operation
+    else {
         panic!()
     };
     *height = mm(20.0);

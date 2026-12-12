@@ -53,7 +53,7 @@ fn main() {
     family.features.truncate(1);
     family.features[0] = FeatureDefinition {
         id: "source".into(),
-        operation: FeatureOperation::Box {
+        operation: FeatureOperation::Box(BoxOperation {
             origin: VectorExpr::Literal(VectorQuantity::lengths(
                 0.0,
                 0.0,
@@ -66,11 +66,11 @@ fn main() {
                 1.0,
                 LengthUnit::Millimeter,
             )),
-        },
+        }),
     };
     family.features.push(FeatureDefinition {
         id: "pattern".into(),
-        operation: FeatureOperation::LinearPattern {
+        operation: FeatureOperation::LinearPattern(LinearPatternOperation {
             skip: Vec::new(),
             input: "source".into(),
             step: VectorExpr::Literal(VectorQuantity::lengths(
@@ -80,7 +80,7 @@ fn main() {
                 LengthUnit::Millimeter,
             )),
             count: ScalarExpr::Literal(Quantity::scalar(10000.0)),
-        },
+        }),
     });
     let start = Instant::now();
     let result = PartInstance {

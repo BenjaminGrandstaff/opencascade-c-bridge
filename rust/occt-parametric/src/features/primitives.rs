@@ -167,3 +167,162 @@ pub(super) fn standard_part<'session>(
     };
     Ok(shape)
 }
+
+impl ExecuteOperation for BoxOperation {
+    fn execute<'session>(
+        &self,
+        execution: &Execution<'_, 'session>,
+    ) -> Result<Shape<'session>, ModelError> {
+        let BoxOperation { origin, size } = self;
+        let Execution {
+            session,
+            parameters,
+            ..
+        } = *execution;
+        session
+            .create_box(
+                vector(origin, parameters, Dimension::Length)?,
+                vector(size, parameters, Dimension::Length)?,
+            )
+            .map_err(Into::into)
+    }
+}
+
+impl ExecuteOperation for CylinderOperation {
+    fn execute<'session>(
+        &self,
+        execution: &Execution<'_, 'session>,
+    ) -> Result<Shape<'session>, ModelError> {
+        let CylinderOperation {
+            origin,
+            axis,
+            radius,
+            height,
+        } = self;
+        let Execution {
+            session,
+            parameters,
+            ..
+        } = *execution;
+        session
+            .create_cylinder(
+                vector(origin, parameters, Dimension::Length)?,
+                vector(axis, parameters, Dimension::Scalar)?,
+                scalar(radius, parameters, Dimension::Length)?,
+                scalar(height, parameters, Dimension::Length)?,
+            )
+            .map_err(Into::into)
+    }
+}
+
+impl ExecuteOperation for ConeOperation {
+    fn execute<'session>(
+        &self,
+        execution: &Execution<'_, 'session>,
+    ) -> Result<Shape<'session>, ModelError> {
+        let ConeOperation {
+            origin,
+            axis,
+            base_radius,
+            top_radius,
+            height,
+        } = self;
+        let Execution {
+            session,
+            parameters,
+            ..
+        } = *execution;
+        cone(
+            session,
+            vector(origin, parameters, Dimension::Length)?,
+            vector(axis, parameters, Dimension::Scalar)?,
+            scalar(base_radius, parameters, Dimension::Length)?,
+            scalar(top_radius, parameters, Dimension::Length)?,
+            scalar(height, parameters, Dimension::Length)?,
+        )
+    }
+}
+
+impl ExecuteOperation for SphereOperation {
+    fn execute<'session>(
+        &self,
+        execution: &Execution<'_, 'session>,
+    ) -> Result<Shape<'session>, ModelError> {
+        let SphereOperation { center, radius } = self;
+        let Execution {
+            session,
+            parameters,
+            ..
+        } = *execution;
+        session
+            .create_sphere(
+                vector(center, parameters, Dimension::Length)?,
+                scalar(radius, parameters, Dimension::Length)?,
+            )
+            .map_err(Into::into)
+    }
+}
+
+impl ExecuteOperation for HelixOperation {
+    fn execute<'session>(
+        &self,
+        execution: &Execution<'_, 'session>,
+    ) -> Result<Shape<'session>, ModelError> {
+        let HelixOperation {
+            origin,
+            axis,
+            start,
+            radius,
+            pitch,
+            turns,
+            left_handed,
+        } = self;
+        let Execution {
+            session,
+            parameters,
+            ..
+        } = *execution;
+        session
+            .create_helix_wire(occt_bridge::HelixOptions {
+                origin: vector(origin, parameters, Dimension::Length)?,
+                axis: vector(axis, parameters, Dimension::Scalar)?,
+                start_direction: vector(start, parameters, Dimension::Scalar)?,
+                radius: scalar(radius, parameters, Dimension::Length)?,
+                pitch: scalar(pitch, parameters, Dimension::Length)?,
+                turns: scalar(turns, parameters, Dimension::Scalar)?,
+                left_handed: *left_handed,
+            })
+            .map_err(Into::into)
+    }
+}
+
+impl ExecuteOperation for StandardPartOperation {
+    fn execute<'session>(
+        &self,
+        execution: &Execution<'_, 'session>,
+    ) -> Result<Shape<'session>, ModelError> {
+        let StandardPartOperation {
+            part,
+            nominal_diameter,
+            length,
+            origin,
+            axis,
+        } = self;
+        let Execution {
+            session,
+            parameters,
+            ..
+        } = *execution;
+        standard_part(
+            session,
+            *part,
+            scalar(nominal_diameter, parameters, Dimension::Length)?,
+            length
+                .as_ref()
+                .map(|length| scalar(length, parameters, Dimension::Length))
+                .transpose()?,
+            vector(origin, parameters, Dimension::Length)?,
+            vector(axis, parameters, Dimension::Scalar)?,
+        )
+    }
+}

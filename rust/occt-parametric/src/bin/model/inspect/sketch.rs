@@ -46,9 +46,9 @@ pub(super) fn inspect(
         .find(|f| f.id == feature)
         .ok_or_else(|| failure("selection", format!("unknown sketch feature '{feature}'")))?;
     let authored = match &item.operation {
-        FeatureOperation::SketchFace { sketch }
-        | FeatureOperation::SketchWire { sketch }
-        | FeatureOperation::SketchOpenWire { sketch } => sketch,
+        FeatureOperation::SketchFace(SketchFaceOperation { sketch })
+        | FeatureOperation::SketchWire(SketchWireOperation { sketch })
+        | FeatureOperation::SketchOpenWire(SketchOpenWireOperation { sketch }) => sketch,
         _ => {
             return Err(failure(
                 "selection",

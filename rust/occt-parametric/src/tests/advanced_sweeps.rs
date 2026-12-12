@@ -131,9 +131,9 @@ fn sweep(document: &mut ModelDocument) -> &mut FeatureOperation {
 fn scale_laws_guides_and_sections_round_trip_and_are_dependencies() {
     // The outlet square swapped for a doubling scale law along the route.
     let mut document = document();
-    let FeatureOperation::Sweep {
+    let FeatureOperation::Sweep(SweepOperation {
         sections, scale, ..
-    } = sweep(&mut document)
+    }) = sweep(&mut document)
     else {
         panic!()
     };
@@ -152,7 +152,7 @@ fn scale_laws_guides_and_sections_round_trip_and_are_dependencies() {
 
     // Guides and sections are inputs of the sweep, and every option
     // survives JSON; a plain sweep keeps its old form.
-    let FeatureOperation::Sweep { guide, .. } = sweep(&mut document) else {
+    let FeatureOperation::Sweep(SweepOperation { guide, .. }) = sweep(&mut document) else {
         panic!()
     };
     *guide = Some(SweepGuide {
@@ -183,7 +183,7 @@ fn document_sections() -> FeatureOperation {
 fn holed_profiles_twist_together_but_take_no_sections() {
     let mut document = document();
     // A square tube: the inlet square with a concentric inner square.
-    let FeatureOperation::SketchFace { sketch } = &document
+    let FeatureOperation::SketchFace(SketchFaceOperation { sketch }) = &document
         .family
         .features
         .iter()
@@ -202,20 +202,20 @@ fn holed_profiles_twist_together_but_take_no_sections() {
     }
     document.family.features.push(FeatureDefinition {
         id: "inner".into(),
-        operation: FeatureOperation::SketchWire {
+        operation: FeatureOperation::SketchWire(SketchWireOperation {
             sketch: Box::new(inner),
-        },
+        }),
     });
     document.family.features.push(FeatureDefinition {
         id: "tube_section".into(),
-        operation: FeatureOperation::PlanarRegion {
+        operation: FeatureOperation::PlanarRegion(PlanarRegionOperation {
             outer: "inlet_section".into(),
             holes: vec!["inner".into()],
-        },
+        }),
     });
-    let FeatureOperation::Sweep {
+    let FeatureOperation::Sweep(SweepOperation {
         profile, sections, ..
-    } = sweep(&mut document)
+    }) = sweep(&mut document)
     else {
         panic!()
     };
@@ -230,7 +230,7 @@ fn holed_profiles_twist_together_but_take_no_sections() {
     let actual = session.volume(duct).unwrap();
     assert!((actual - expected).abs() <= 1e-5 * expected, "{actual}");
     // A holed profile cannot blend into further sections.
-    let FeatureOperation::Sweep { sections, .. } = sweep(&mut document) else {
+    let FeatureOperation::Sweep(SweepOperation { sections, .. }) = sweep(&mut document) else {
         panic!()
     };
     *sections = vec![SweepSection {

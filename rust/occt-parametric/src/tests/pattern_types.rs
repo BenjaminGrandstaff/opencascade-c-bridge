@@ -271,7 +271,9 @@ fn fill_patterns_use_a_selected_face_of_a_solid() {
     assert_eq!(found.len(), 30);
     // Without a selector a solid has too many faces.
     let mut unselected = definition.clone();
-    if let FeatureOperation::FillPattern { face, .. } = &mut unselected.features[2].operation {
+    if let FeatureOperation::FillPattern(FillPatternOperation { face, .. }) =
+        &mut unselected.features[2].operation
+    {
         *face = None;
     }
     assert!(copies(&unselected).unwrap_err().message.contains("6 faces"));
@@ -295,11 +297,11 @@ fn table_patterns_place_listed_offsets_and_bad_grids_are_refused() {
     );
     // A grid far finer than the region is refused before any copy is made.
     let mut fine = fill_family("grid", 0.0);
-    if let FeatureOperation::FillPattern {
+    if let FeatureOperation::FillPattern(FillPatternOperation {
         spacing,
         row_spacing,
         ..
-    } = &mut fine.features[2].operation
+    }) = &mut fine.features[2].operation
     {
         *spacing = ScalarExpr::Literal(Quantity::length(0.01, LengthUnit::Millimeter));
         *row_spacing = spacing.clone();

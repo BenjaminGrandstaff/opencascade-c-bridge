@@ -110,7 +110,9 @@ fn main() {
             let family = ModelDocument::from_json(&request["model"].to_string())
                 .unwrap()
                 .family;
-            let FeatureOperation::SketchFace { sketch } = &family.features[0].operation else {
+            let FeatureOperation::SketchFace(SketchFaceOperation { sketch }) =
+                &family.features[0].operation
+            else {
                 panic!()
             };
             let mut params = HashMap::from([
@@ -240,9 +242,9 @@ fn main() {
             family.requirements.clear();
             family.features = vec![FeatureDefinition {
                 id: "wire".into(),
-                operation: FeatureOperation::SketchOpenWire {
+                operation: FeatureOperation::SketchOpenWire(SketchOpenWireOperation {
                     sketch: Box::new(s),
-                },
+                }),
             }];
             let mut projected = sketch();
             projected.id = "linked".into();
@@ -254,9 +256,9 @@ fn main() {
             projected.profile = vec!["reference".into()];
             family.features.push(FeatureDefinition {
                 id: "linked".into(),
-                operation: FeatureOperation::SketchOpenWire {
+                operation: FeatureOperation::SketchOpenWire(SketchOpenWireOperation {
                     sketch: Box::new(projected),
-                },
+                }),
             });
             let part = PartInstance {
                 id: "part".into(),
@@ -502,7 +504,9 @@ fn main() {
             let mut family = ModelDocument::from_json(&request["model"].to_string())
                 .unwrap()
                 .family;
-            let FeatureOperation::SketchFace { sketch } = &mut family.features[2].operation else {
+            let FeatureOperation::SketchFace(SketchFaceOperation { sketch }) =
+                &mut family.features[2].operation
+            else {
                 panic!()
             };
             let template = sketch.projections[0].intersections[0].clone();
@@ -592,7 +596,9 @@ fn main() {
             let mut family = ModelDocument::from_json(&request["model"].to_string())
                 .unwrap()
                 .family;
-            let FeatureOperation::SketchFace { sketch } = &mut family.features[2].operation else {
+            let FeatureOperation::SketchFace(SketchFaceOperation { sketch }) =
+                &mut family.features[2].operation
+            else {
                 panic!()
             };
             let template = sketch.projections[0].intersections[0].clone();
@@ -702,7 +708,9 @@ fn main() {
             let mut family = ModelDocument::from_json(&request["model"].to_string())
                 .unwrap()
                 .family;
-            let FeatureOperation::SketchFace { sketch } = &mut family.features[2].operation else {
+            let FeatureOperation::SketchFace(SketchFaceOperation { sketch }) =
+                &mut family.features[2].operation
+            else {
                 panic!()
             };
             let template = sketch.projections[0].intersections[0].clone();
@@ -812,10 +820,12 @@ fn main() {
                     maximum_distance: mm(1e-6),
                 });
             }
-            family.features[0].operation = FeatureOperation::SketchWire {
+            family.features[0].operation = FeatureOperation::SketchWire(SketchWireOperation {
                 sketch: Box::new(source),
-            };
-            let FeatureOperation::SketchFace { sketch } = &mut family.features[1].operation else {
+            });
+            let FeatureOperation::SketchFace(SketchFaceOperation { sketch }) =
+                &mut family.features[1].operation
+            else {
                 panic!()
             };
             sketch.points.clear();
@@ -914,9 +924,9 @@ fn main() {
                     });
                     source.profile.push(format!("l{i}"));
                 }
-                family.features[0].operation = FeatureOperation::SketchWire {
+                family.features[0].operation = FeatureOperation::SketchWire(SketchWireOperation {
                     sketch: Box::new(source),
-                };
+                });
                 let part = PartInstance {
                     id: "part".into(),
                     definition: &family,
@@ -2292,9 +2302,9 @@ fn main() {
             let mut family:FamilyDefinition=serde_json::from_value(serde_json::json!({"id":"advanced-profiles","version":1,"parameters":[],"features":[],"requirements":[]})).unwrap();
             family.features.push(FeatureDefinition {
                 id: "profile".into(),
-                operation: FeatureOperation::SketchOpenWire {
+                operation: FeatureOperation::SketchOpenWire(SketchOpenWireOperation {
                     sketch: Box::new(s),
-                },
+                }),
             });
             let part = PartInstance {
                 id: "part".into(),
@@ -2453,9 +2463,9 @@ fn main() {
             family.requirements.clear();
             family.features = vec![FeatureDefinition {
                 id: "profile".into(),
-                operation: FeatureOperation::SketchFace {
+                operation: FeatureOperation::SketchFace(SketchFaceOperation {
                     sketch: Box::new(sketch),
-                },
+                }),
             }];
             let session = Session::new().unwrap();
             let part = PartInstance {
@@ -2637,9 +2647,9 @@ fn main() {
             family.requirements.clear();
             family.features = vec![FeatureDefinition {
                 id: "profile".into(),
-                operation: FeatureOperation::SketchFace {
+                operation: FeatureOperation::SketchFace(SketchFaceOperation {
                     sketch: Box::new(s),
-                },
+                }),
             }];
             let session = Session::new().unwrap();
             let part = PartInstance {
@@ -2789,7 +2799,7 @@ fn main() {
             .unwrap()
             .family;
             family.requirements.clear();
-            let FeatureOperation::SketchFace { sketch: profile } =
+            let FeatureOperation::SketchFace(SketchFaceOperation { sketch: profile }) =
                 &mut family.features[0].operation
             else {
                 panic!("spacer-set starts with its sketch")
@@ -2884,7 +2894,7 @@ fn main() {
             .unwrap()
             .family;
             family.requirements.clear();
-            let FeatureOperation::SketchFace { sketch: profile } =
+            let FeatureOperation::SketchFace(SketchFaceOperation { sketch: profile }) =
                 &mut family.features[0].operation
             else {
                 panic!("spacer-set starts with its sketch")

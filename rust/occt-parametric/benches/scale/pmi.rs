@@ -38,44 +38,44 @@ fn drilled(definition: &FamilyDefinition) -> FamilyDefinition {
     definition.features = vec![
         feature(
             "blank",
-            FeatureOperation::Box {
+            FeatureOperation::Box(BoxOperation {
                 origin: mm(0.0, 0.0, 0.0),
                 size: mm(410.0, 410.0, 10.0),
-            },
+            }),
         ),
         feature(
             "pin",
-            FeatureOperation::Cylinder {
+            FeatureOperation::Cylinder(CylinderOperation {
                 origin: mm(15.0, 15.0, -1.0),
                 axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
                 radius: length(4.0),
                 height: length(12.0),
-            },
+            }),
         ),
         feature(
             "row",
-            FeatureOperation::LinearPattern {
+            FeatureOperation::LinearPattern(LinearPatternOperation {
                 skip: Vec::new(),
                 input: "pin".into(),
                 step: mm(20.0, 0.0, 0.0),
                 count: ScalarExpr::Literal(Quantity::scalar(SIDE as f64)),
-            },
+            }),
         ),
         feature(
             "grid",
-            FeatureOperation::LinearPattern {
+            FeatureOperation::LinearPattern(LinearPatternOperation {
                 skip: Vec::new(),
                 input: "row".into(),
                 step: mm(0.0, 20.0, 0.0),
                 count: ScalarExpr::Literal(Quantity::scalar(SIDE as f64)),
-            },
+            }),
         ),
         feature(
             "body",
-            FeatureOperation::Cut {
+            FeatureOperation::Cut(CutOperation {
                 object: "blank".into(),
                 tool: "grid".into(),
-            },
+            }),
         ),
     ];
     let plane = |id: &str, normal: [f64; 3]| DatumDefinition {

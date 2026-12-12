@@ -145,22 +145,22 @@ fn edge_treatment(
         ..
     } = *scene;
     let (kind, input, selectors, value) = match &feature.operation {
-        FeatureOperation::Fillet {
+        FeatureOperation::Fillet(FilletOperation {
             input,
             edges,
             radius,
-        } => ("fillet", input, edges, radius),
-        FeatureOperation::Chamfer {
+        }) => ("fillet", input, edges, radius),
+        FeatureOperation::Chamfer(ChamferOperation {
             input,
             edges,
             distance,
-        } => ("chamfer", input, edges, distance),
-        FeatureOperation::VariableFillet {
+        }) => ("chamfer", input, edges, distance),
+        FeatureOperation::VariableFillet(VariableFilletOperation {
             input,
             edges,
             start_radius,
             ..
-        } => ("variable-fillet", input, edges, start_radius),
+        }) => ("variable-fillet", input, edges, start_radius),
         _ => return Ok(()),
     };
     let nominal = scalar(value, parameters)?;
@@ -247,13 +247,13 @@ fn variable_fillet_law(
         center,
         ..
     } = *scene;
-    let FeatureOperation::VariableFillet {
+    let FeatureOperation::VariableFillet(VariableFilletOperation {
         start_radius,
         end_radius,
         stations,
         spine_direction,
         ..
-    } = &feature.operation
+    }) = &feature.operation
     else {
         return Ok(());
     };
@@ -353,7 +353,7 @@ fn thread_dimensions(
         center,
         ..
     } = *scene;
-    let FeatureOperation::Thread {
+    let FeatureOperation::Thread(ThreadOperation {
         input,
         origin,
         axis,
@@ -364,7 +364,7 @@ fn thread_dimensions(
         left_handed,
         runout,
         ..
-    } = &feature.operation
+    }) = &feature.operation
     else {
         return Ok(());
     };
@@ -502,12 +502,12 @@ fn tapped_thread(
     let SolidScene {
         output, parameters, ..
     } = *scene;
-    let FeatureOperation::Hole {
+    let FeatureOperation::Hole(HoleOperation {
         position,
         axis,
         thread: Some(thread),
         ..
-    } = &feature.operation
+    }) = &feature.operation
     else {
         return Ok(());
     };
@@ -600,14 +600,14 @@ fn circular_pattern_dimensions(
         center,
         ..
     } = *scene;
-    let FeatureOperation::CircularPattern {
+    let FeatureOperation::CircularPattern(CircularPatternOperation {
         input,
         origin,
         axis,
         count,
         angle_step_radians,
         ..
-    } = &feature.operation
+    }) = &feature.operation
     else {
         return Ok(());
     };
@@ -699,9 +699,9 @@ fn linear_pattern_dimensions(
         center,
         ..
     } = *scene;
-    let FeatureOperation::LinearPattern {
+    let FeatureOperation::LinearPattern(LinearPatternOperation {
         input, step, count, ..
-    } = &feature.operation
+    }) = &feature.operation
     else {
         return Ok(());
     };
@@ -788,7 +788,7 @@ fn compound_inputs(
     annotations: &mut Vec<Value>,
 ) -> Result<(), Failure> {
     let SolidScene { output, center, .. } = *scene;
-    let FeatureOperation::Compound { inputs } = &feature.operation else {
+    let FeatureOperation::Compound(CompoundOperation { inputs }) = &feature.operation else {
         return Ok(());
     };
     annotations.push(
@@ -824,11 +824,11 @@ fn offset_dimension(
         center,
         ..
     } = *scene;
-    let FeatureOperation::Offset {
+    let FeatureOperation::Offset(OffsetOperation {
         input,
         distance,
         tolerance,
-    } = &feature.operation
+    }) = &feature.operation
     else {
         return Ok(());
     };
@@ -872,11 +872,11 @@ fn scale_dimension(
         center,
         ..
     } = *scene;
-    let FeatureOperation::Scale {
+    let FeatureOperation::Scale(ScaleOperation {
         input,
         center: scale_center,
         factor,
-    } = &feature.operation
+    }) = &feature.operation
     else {
         return Ok(());
     };
@@ -920,11 +920,11 @@ fn mirror_plane(
         center,
         ..
     } = *scene;
-    let FeatureOperation::Mirror {
+    let FeatureOperation::Mirror(MirrorOperation {
         input,
         origin,
         normal,
-    } = &feature.operation
+    }) = &feature.operation
     else {
         return Ok(());
     };
@@ -970,12 +970,12 @@ fn split_plane(
         shape,
         ..
     } = *scene;
-    let FeatureOperation::Split {
+    let FeatureOperation::Split(SplitOperation {
         input,
         origin,
         normal,
         keep,
-    } = &feature.operation
+    }) = &feature.operation
     else {
         return Ok(());
     };
@@ -1031,7 +1031,7 @@ fn revolve_annotation(
         parameters,
         ..
     } = *scene;
-    let FeatureOperation::Revolve { input, .. } = &feature.operation else {
+    let FeatureOperation::Revolve(RevolveOperation { input, .. }) = &feature.operation else {
         return Ok(());
     };
     let profile = generated
@@ -1055,9 +1055,9 @@ fn sweep_route_length(
         edge_samples,
         ..
     } = *scene;
-    let FeatureOperation::Sweep {
+    let FeatureOperation::Sweep(SweepOperation {
         path, orientation, ..
-    } = &feature.operation
+    }) = &feature.operation
     else {
         return Ok(());
     };
@@ -1119,7 +1119,8 @@ fn loft_section_spacing(
         output,
         ..
     } = *scene;
-    let FeatureOperation::ProfileLoft { profiles, .. } = &feature.operation else {
+    let FeatureOperation::ProfileLoft(ProfileLoftOperation { profiles, .. }) = &feature.operation
+    else {
         return Ok(());
     };
     let section_definitions = part
@@ -1205,11 +1206,11 @@ fn loft_end_tangents(
     feature: &FeatureDefinition,
     annotations: &mut Vec<Value>,
 ) -> Result<(), Failure> {
-    let FeatureOperation::ProfileLoft {
+    let FeatureOperation::ProfileLoft(ProfileLoftOperation {
         start_constraint,
         end_constraint,
         ..
-    } = &feature.operation
+    }) = &feature.operation
     else {
         return Ok(());
     };
@@ -1254,11 +1255,11 @@ fn hole_limit(
         output,
         ..
     } = *scene;
-    let FeatureOperation::Hole {
+    let FeatureOperation::Hole(HoleOperation {
         input,
         extent: extent @ (HoleExtent::UpToFace { .. } | HoleExtent::UpToNext),
         ..
-    } = &feature.operation
+    }) = &feature.operation
     else {
         return Ok(());
     };
@@ -1312,11 +1313,11 @@ fn extrusion_dimension(
         max,
         ..
     } = *scene;
-    let FeatureOperation::Extrude {
+    let FeatureOperation::Extrude(ExtrudeOperation {
         input,
         direction,
         extent,
-    } = &feature.operation
+    }) = &feature.operation
     else {
         return Ok(());
     };
@@ -1415,11 +1416,11 @@ fn thicken_wall(
         max,
         ..
     } = *scene;
-    let FeatureOperation::Thicken {
+    let FeatureOperation::Thicken(ThickenOperation {
         input,
         thickness,
         side,
-    } = &feature.operation
+    }) = &feature.operation
     else {
         return Ok(());
     };

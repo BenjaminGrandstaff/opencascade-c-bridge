@@ -80,7 +80,7 @@ pub(crate) fn helix_pattern_case(definition: &FamilyDefinition) -> Outcome {
             let mut definition = definition.clone();
             definition.features.push(FeatureDefinition {
                 id: "coil".into(),
-                operation: FeatureOperation::Helix {
+                operation: FeatureOperation::Helix(HelixOperation {
                     origin: VectorExpr::Literal(VectorQuantity::lengths(
                         0.0,
                         0.0,
@@ -93,7 +93,7 @@ pub(crate) fn helix_pattern_case(definition: &FamilyDefinition) -> Outcome {
                     pitch: ScalarExpr::Literal(Quantity::length(2.0, LengthUnit::Millimeter)),
                     turns: ScalarExpr::Literal(Quantity::scalar(10.0)),
                     left_handed: false,
-                },
+                }),
             });
             let session = Session::new().map_err(|error| failure(error.to_string()))?;
             let mut graph = InstanceGraph::new(&definition);

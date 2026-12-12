@@ -55,7 +55,7 @@ fn main() {
     family.features = vec![family.features[1].clone()];
     family.features.push(FeatureDefinition {
         id: "pattern".into(),
-        operation: FeatureOperation::CircularPattern {
+        operation: FeatureOperation::CircularPattern(CircularPatternOperation {
             skip: Vec::new(),
             input: "cutter".into(),
             origin: VectorExpr::Literal(VectorQuantity::lengths(
@@ -69,7 +69,7 @@ fn main() {
             angle_step_radians: ScalarExpr::Literal(Quantity::scalar(
                 std::f64::consts::TAU / 10000.0,
             )),
-        },
+        }),
     });
     let start = Instant::now();
     let result = PartInstance {

@@ -20,11 +20,13 @@ fn plate(
     definition.datums.clear();
     definition.requirements.clear();
     definition.parameters.clear();
-    let pattern = |input: &str, step: VectorExpr| FeatureOperation::LinearPattern {
-        skip: Vec::new(),
-        input: input.into(),
-        step,
-        count: ScalarExpr::Literal(Quantity::scalar(side as f64)),
+    let pattern = |input: &str, step: VectorExpr| {
+        FeatureOperation::LinearPattern(LinearPatternOperation {
+            skip: Vec::new(),
+            input: input.into(),
+            step,
+            count: ScalarExpr::Literal(Quantity::scalar(side as f64)),
+        })
     };
     let walls = (0..side * side)
         .map(|index| FaceSelector::NearestCenter {
@@ -43,28 +45,28 @@ fn plate(
     definition.features = vec![
         feature(
             "plate",
-            FeatureOperation::Box {
+            FeatureOperation::Box(BoxOperation {
                 origin: point(0.0, 0.0, 0.0),
                 size: point(5.0 * side as f64, 5.0 * side as f64, 5.0),
-            },
+            }),
         ),
         feature(
             "hole",
-            FeatureOperation::Cylinder {
+            FeatureOperation::Cylinder(CylinderOperation {
                 origin: point(2.5, 2.5, -1.0),
                 axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
                 radius: length(1.0),
                 height: length(7.0),
-            },
+            }),
         ),
         feature("row", pattern("hole", point(5.0, 0.0, 0.0))),
         feature("holes", pattern("row", point(0.0, 5.0, 0.0))),
         feature(
             "perforated",
-            FeatureOperation::Cut {
+            FeatureOperation::Cut(CutOperation {
                 object: "plate".into(),
                 tool: "holes".into(),
-            },
+            }),
         ),
         feature("edited", edit("perforated".into(), walls)),
     ];
@@ -79,28 +81,31 @@ pub(super) fn direct_edit_case() -> Outcome {
     let cases = [
         (
             "remove 100",
-            plate(10, |input, faces| FeatureOperation::RemoveFaces {
-                input,
-                faces,
+            plate(10, |input, faces| {
+                FeatureOperation::RemoveFaces(RemoveFacesOperation { input, faces })
             }),
             solid(10),
         ),
         (
             "offset 400",
-            plate(20, |input, faces| FeatureOperation::OffsetFaces {
-                input,
-                faces,
-                distance: length(-0.2),
-                tolerance: length(1e-6),
+            plate(20, |input, faces| {
+                FeatureOperation::OffsetFaces(OffsetFacesOperation {
+                    input,
+                    faces,
+                    distance: length(-0.2),
+                    tolerance: length(1e-6),
+                })
             }),
             solid(20) - holes(20, 1.2),
         ),
         (
             "move 100",
-            plate(10, |input, faces| FeatureOperation::MoveFaces {
-                input,
-                faces,
-                offset: point(0.5, 1.0, 0.0),
+            plate(10, |input, faces| {
+                FeatureOperation::MoveFaces(MoveFacesOperation {
+                    input,
+                    faces,
+                    offset: point(0.5, 1.0, 0.0),
+                })
             }),
             solid(10) - holes(10, 1.0),
         ),

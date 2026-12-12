@@ -102,11 +102,11 @@ fn scale_requires_a_length_centre_and_a_positive_dimensionless_factor() {
         ),
     ] {
         let mut document = document();
-        let FeatureOperation::Scale {
+        let FeatureOperation::Scale(ScaleOperation {
             center: c,
             factor: f,
             ..
-        } = &mut document.family.features[0].operation
+        }) = &mut document.family.features[0].operation
         else {
             panic!()
         };

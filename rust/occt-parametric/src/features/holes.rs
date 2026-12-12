@@ -291,14 +291,14 @@ impl PartInstanceHoles for PartInstance<'_> {
             .find(|f| f.id == output)
             .ok_or_else(|| ModelError::new("unknown hole feature"))?
             .operation;
-        let FeatureOperation::Hole {
+        let FeatureOperation::Hole(HoleOperation {
             input,
             position,
             axis,
             diameter,
             extent,
             ..
-        } = operation
+        }) = operation
         else {
             return Err(ModelError::new(
                 "hole limit measurement requires a hole feature",
@@ -540,4 +540,46 @@ fn perpendicular(axis: Vec3) -> Vec3 {
         Vec3::new(0.0, 1.0, 0.0)
     };
     unit(subtract(helper, scale(axis, dot(helper, axis)))).expect("helper is not along axis")
+}
+
+impl ExecuteOperation for HoleOperation {
+    fn execute<'session>(
+        &self,
+        execution: &Execution<'_, 'session>,
+    ) -> Result<Shape<'session>, ModelError> {
+        let HoleOperation {
+            input,
+            position,
+            axis,
+            diameter,
+            extent,
+            bottom,
+            finish,
+            thread,
+        } = self;
+        let Execution {
+            session,
+            definitions,
+            parameters,
+            shapes,
+            ..
+        } = *execution;
+        execute_hole(
+            session,
+            shape(shapes, input)?,
+            parameters,
+            HoleSpec {
+                position,
+                axis,
+                diameter,
+                extent,
+                bottom,
+                finish,
+                thread: thread.as_deref(),
+            },
+            shapes,
+            definitions,
+        )
+        .map_err(|error| error.context(&format!("hole input '{input}'")))
+    }
 }

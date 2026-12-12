@@ -29,7 +29,7 @@ fn document() -> ModelDocument {
             .map(|index| FeatureDefinition {
                 id: format!("feature-{index:03}"),
                 operation: if index == 0 {
-                    FeatureOperation::Box {
+                    FeatureOperation::Box(BoxOperation {
                         origin: VectorExpr::Literal(VectorQuantity::lengths(
                             0.0,
                             0.0,
@@ -41,9 +41,9 @@ fn document() -> ModelDocument {
                             y: ScalarExpr::Literal(Quantity::length(10.0, LengthUnit::Millimeter)),
                             z: ScalarExpr::Literal(Quantity::length(10.0, LengthUnit::Millimeter)),
                         },
-                    }
+                    })
                 } else {
-                    FeatureOperation::Translate {
+                    FeatureOperation::Translate(TranslateOperation {
                         input: format!("feature-{:03}", index - 1),
                         offset: VectorExpr::Literal(VectorQuantity::lengths(
                             1.0,
@@ -51,7 +51,7 @@ fn document() -> ModelDocument {
                             0.0,
                             LengthUnit::Millimeter,
                         )),
-                    }
+                    })
                 },
             })
             .collect(),
@@ -203,7 +203,7 @@ fn feature_timeline_scale() {
         .rev()
         .map(|i| FeatureDefinition {
             id: format!("feature-{i:03}"),
-            operation: FeatureOperation::Translate {
+            operation: FeatureOperation::Translate(TranslateOperation {
                 input: format!("feature-{:03}", i - 1),
                 offset: VectorExpr::Literal(VectorQuantity::lengths(
                     1.0,
@@ -211,7 +211,7 @@ fn feature_timeline_scale() {
                     0.0,
                     LengthUnit::Millimeter,
                 )),
-            },
+            }),
         })
         .collect();
     family.features.push(root);
@@ -244,7 +244,7 @@ fn timeline_branch_scale() {
     }];
     features.extend((1..10_000).map(|i| FeatureDefinition {
         id: format!("feature-{i:04}"),
-        operation: FeatureOperation::Translate {
+        operation: FeatureOperation::Translate(TranslateOperation {
             input: format!("feature-{:04}", i - 1),
             offset: VectorExpr::Literal(VectorQuantity::lengths(
                 1.0,
@@ -252,7 +252,7 @@ fn timeline_branch_scale() {
                 0.0,
                 LengthUnit::Millimeter,
             )),
-        },
+        }),
     }));
     family.features = features;
     family.create_branch("alt", Some("feature-4999")).unwrap();

@@ -20,10 +20,10 @@ fn derived_parameters_drive_geometry_and_constraints_precede_generation() {
                 )),
             ),
         });
-    if let FeatureOperation::Box {
+    if let FeatureOperation::Box(BoxOperation {
         size: VectorExpr::Components { x, .. },
         ..
-    } = &mut definition.features[1].operation
+    }) = &mut definition.features[1].operation
     {
         *x = ScalarExpr::Parameter("overall_width".into());
     }
@@ -119,7 +119,7 @@ fn richer_scalar_functions_are_dimension_safe_and_drive_geometry() {
         .iter_mut()
         .find(|feature| feature.id == "body")
         .unwrap();
-    if let FeatureOperation::Box { size, .. } = &mut body.operation {
+    if let FeatureOperation::Box(BoxOperation { size, .. }) = &mut body.operation {
         *size = VectorExpr::Components {
             x: ScalarExpr::Parameter("at_most_fifteen".into()),
             y: ScalarExpr::Parameter("bounded_depth".into()),
@@ -199,7 +199,7 @@ fn conditional_scalar_expressions_choose_branches_and_drive_geometry() {
         .iter_mut()
         .find(|feature| feature.id == "body")
         .unwrap();
-    if let FeatureOperation::Box { size, .. } = &mut body.operation {
+    if let FeatureOperation::Box(BoxOperation { size, .. }) = &mut body.operation {
         *size = VectorExpr::Components {
             x: ScalarExpr::Parameter("selected_width".into()),
             y: ScalarExpr::Parameter("depth".into()),
@@ -313,17 +313,17 @@ fn derived_vector_arithmetic_and_normalization_drive_features() {
     ];
     definition.features.push(FeatureDefinition {
         id: "vector-placed".into(),
-        operation: FeatureOperation::Translate {
+        operation: FeatureOperation::Translate(TranslateOperation {
             input: "body".into(),
             offset: VectorExpr::Add(
                 Box::new(VectorExpr::Parameter("base_offset".into())),
                 Box::new(VectorExpr::Parameter("scaled_delta".into())),
             ),
-        },
+        }),
     });
     definition.features.push(FeatureDefinition {
         id: "vector-cylinder".into(),
-        operation: FeatureOperation::Cylinder {
+        operation: FeatureOperation::Cylinder(CylinderOperation {
             origin: VectorExpr::Literal(VectorQuantity::lengths(
                 50.0,
                 0.0,
@@ -333,7 +333,7 @@ fn derived_vector_arithmetic_and_normalization_drive_features() {
             axis: VectorExpr::Parameter("axis".into()),
             radius: ScalarExpr::Literal(Quantity::length(1.0, LengthUnit::Millimeter)),
             height: ScalarExpr::Literal(Quantity::length(5.0, LengthUnit::Millimeter)),
-        },
+        }),
     });
     let instance = PartInstance {
         id: "derived-vectors".into(),

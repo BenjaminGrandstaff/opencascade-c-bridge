@@ -48,10 +48,10 @@ fn hole_callouts_follow_feature_edits_and_preserve_recess_depth_and_thread_inten
         "Ø4.000 mm DEPTH 8.000 mm; CBORE Ø6.000 DEPTH 2.000 mm; THREAD M5x0.8 (5.000 x 0.800 mm, LH)"
     );
     let mut relieved_definition = definition.clone();
-    let FeatureOperation::Hole {
+    let FeatureOperation::Hole(HoleOperation {
         finish: HoleFinish::Counterbore { relief, .. },
         ..
-    } = &mut relieved_definition.features.last_mut().unwrap().operation
+    }) = &mut relieved_definition.features.last_mut().unwrap().operation
     else {
         unreachable!()
     };
@@ -155,7 +155,7 @@ fn pointed_hole_callouts_distinguish_full_diameter_depth_and_included_angle() {
             depth: ScalarExpr::Literal(Quantity::length(4.0, LengthUnit::Millimeter)),
         },
     );
-    let FeatureOperation::Hole { bottom, .. } =
+    let FeatureOperation::Hole(HoleOperation { bottom, .. }) =
         &mut definition.features.last_mut().unwrap().operation
     else {
         panic!()

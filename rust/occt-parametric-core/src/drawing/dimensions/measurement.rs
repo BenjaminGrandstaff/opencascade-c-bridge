@@ -174,7 +174,7 @@ fn nominal_value(
 ) -> Result<Quantity, ModelError> {
     if let Some(hole) = &dimension.presentation.hole {
         let (operation, params) = hole_source(hole, context)?;
-        if let FeatureOperation::JointHoles { .. } = operation {
+        if let FeatureOperation::JointHoles(JointHolesOperation { .. }) = operation {
             use crate::fasteners::JointHoleKind;
             let callout = super::joint_callout(hole, context)?.ok_or_else(|| {
                 ModelError::new(
@@ -187,7 +187,7 @@ fn nominal_value(
             };
             return Ok(Quantity::length(diameter, LengthUnit::Millimeter));
         }
-        let FeatureOperation::Hole { diameter, .. } = operation else {
+        let FeatureOperation::Hole(HoleOperation { diameter, .. }) = operation else {
             return Err(ModelError::new(
                 "measurement callout requires a Hole feature",
             ));

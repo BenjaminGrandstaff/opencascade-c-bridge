@@ -260,8 +260,8 @@ pub fn collect(
             .filter(|o| o.instance == *id)
             .collect::<Vec<_>>();
         let needs_linked_sketches = sketches && part.definition.features.iter().any(|f| matches!(
-            &f.operation, FeatureOperation::SketchFace { sketch } | FeatureOperation::SketchWire { sketch }
-                | FeatureOperation::SketchOpenWire { sketch } if sketch.face_support.is_some() || !sketch.projections.is_empty()))
+            &f.operation, FeatureOperation::SketchFace(SketchFaceOperation { sketch }) | FeatureOperation::SketchWire(SketchWireOperation { sketch })
+                | FeatureOperation::SketchOpenWire(SketchOpenWireOperation { sketch }) if sketch.face_support.is_some() || !sketch.projections.is_empty()))
             || sketches && part.definition.datums.iter().any(|d| d.kind.faces().is_some());
         let diagnostic = if !selected.is_empty() || needs_linked_sketches {
             Some(part.diagnostic_geometry(&session))
@@ -320,9 +320,11 @@ pub fn collect(
             };
             for feature in &part.definition.features {
                 let sketch = match &feature.operation {
-                    FeatureOperation::SketchFace { sketch }
-                    | FeatureOperation::SketchWire { sketch }
-                    | FeatureOperation::SketchOpenWire { sketch } => sketch,
+                    FeatureOperation::SketchFace(SketchFaceOperation { sketch })
+                    | FeatureOperation::SketchWire(SketchWireOperation { sketch })
+                    | FeatureOperation::SketchOpenWire(SketchOpenWireOperation { sketch }) => {
+                        sketch
+                    }
                     _ => continue,
                 };
                 let support = sketch.face_support.as_ref().map(|definition| match resolved_sketches.get(&feature.id) {
@@ -393,7 +395,10 @@ pub fn collect(
                     id,
                     &feature.id,
                     resolved,
-                    !matches!(feature.operation, FeatureOperation::SketchOpenWire { .. }),
+                    !matches!(
+                        feature.operation,
+                        FeatureOperation::SketchOpenWire(SketchOpenWireOperation { .. })
+                    ),
                     &parameters,
                     &controls,
                     support,

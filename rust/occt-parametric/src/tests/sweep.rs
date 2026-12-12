@@ -90,7 +90,7 @@ fn sweep_family(orientation: SweepOrientation) -> FamilyDefinition {
     family.features = vec![
         FeatureDefinition {
             id: "pipe".into(),
-            operation: FeatureOperation::Sweep {
+            operation: FeatureOperation::Sweep(SweepOperation {
                 profile: "profile".into(),
                 path: "path".into(),
                 orientation,
@@ -98,19 +98,19 @@ fn sweep_family(orientation: SweepOrientation) -> FamilyDefinition {
                 scale: None,
                 guide: None,
                 sections: Vec::new(),
-            },
+            }),
         },
         FeatureDefinition {
             id: "profile".into(),
-            operation: FeatureOperation::SketchFace {
+            operation: FeatureOperation::SketchFace(SketchFaceOperation {
                 sketch: Box::new(profile),
-            },
+            }),
         },
         FeatureDefinition {
             id: "path".into(),
-            operation: FeatureOperation::SketchOpenWire {
+            operation: FeatureOperation::SketchOpenWire(SketchOpenWireOperation {
                 sketch: Box::new(path),
-            },
+            }),
         },
     ];
     family
@@ -201,7 +201,7 @@ fn sweep_orientations_validate_and_persist() {
     let json = document.to_json_pretty().unwrap();
     assert!(json.contains("\"binormal\""));
     assert_eq!(ModelDocument::from_json(&json).unwrap(), document);
-    let plain = serde_json::to_string(&FeatureOperation::Sweep {
+    let plain = serde_json::to_string(&FeatureOperation::Sweep(SweepOperation {
         profile: "a".into(),
         path: "b".into(),
         orientation: SweepOrientation::default(),
@@ -209,15 +209,15 @@ fn sweep_orientations_validate_and_persist() {
         scale: None,
         guide: None,
         sections: Vec::new(),
-    })
+    }))
     .unwrap();
     let defaulted: FeatureOperation =
         serde_json::from_str(&plain.replace(",\"orientation\":\"corrected_frenet\"", "")).unwrap();
     assert!(matches!(
         defaulted,
-        FeatureOperation::Sweep {
+        FeatureOperation::Sweep(SweepOperation {
             orientation: SweepOrientation::CorrectedFrenet,
             ..
-        }
+        })
     ));
 }

@@ -7,7 +7,7 @@ fn exact_drawing_conics_export_without_sampling_and_keep_legacy_and_detail_paths
     let mut family = family_with_datums();
     family.features.push(FeatureDefinition {
         id: "round".into(),
-        operation: FeatureOperation::Cylinder {
+        operation: FeatureOperation::Cylinder(CylinderOperation {
             origin: VectorExpr::Literal(VectorQuantity::lengths(
                 0.0,
                 0.0,
@@ -17,7 +17,7 @@ fn exact_drawing_conics_export_without_sampling_and_keep_legacy_and_detail_paths
             axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
             radius: ScalarExpr::Literal(Quantity::length(5.0, LengthUnit::Millimeter)),
             height: ScalarExpr::Literal(Quantity::length(30.0, LengthUnit::Millimeter)),
-        },
+        }),
     });
     let mut graph = InstanceGraph::new(&family);
     graph.add_base("part", HashMap::new(), "test").unwrap();
@@ -130,11 +130,11 @@ fn exact_details_trim_curved_boundaries_and_splines_without_crop_perimeters() {
     };
     family.features = vec![FeatureDefinition {
         id: "curved".into(),
-        operation: FeatureOperation::Loft {
+        operation: FeatureOperation::Loft(LoftOperation {
             sections: vec![section(0.0), section(30.0)],
             smooth: true,
             ruled: true,
-        },
+        }),
     }];
     let mut graph = InstanceGraph::new(&family);
     graph.add_base("part", HashMap::new(), "test").unwrap();

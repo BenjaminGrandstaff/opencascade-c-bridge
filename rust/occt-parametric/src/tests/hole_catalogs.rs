@@ -134,14 +134,14 @@ fn catalog_family() -> FamilyDefinition {
     family.features = vec![
         FeatureDefinition {
             id: "body".into(),
-            operation: FeatureOperation::Box {
+            operation: FeatureOperation::Box(BoxOperation {
                 origin: position(0.0, 0.0, 0.0),
                 size: position(40.0, 40.0, 20.0),
-            },
+            }),
         },
         FeatureDefinition {
             id: "tap".into(),
-            operation: FeatureOperation::Hole {
+            operation: FeatureOperation::Hole(HoleOperation {
                 bottom: HoleBottom::Flat,
                 input: "body".into(),
                 position: position(10.0, 10.0, 20.0),
@@ -150,11 +150,11 @@ fn catalog_family() -> FamilyDefinition {
                 extent: HoleExtent::ThroughAll,
                 finish: HoleFinish::Plain,
                 thread: None,
-            },
+            }),
         },
         FeatureDefinition {
             id: "recess".into(),
-            operation: FeatureOperation::Hole {
+            operation: FeatureOperation::Hole(HoleOperation {
                 bottom: HoleBottom::Flat,
                 input: "tap".into(),
                 position: position(30.0, 30.0, 20.0),
@@ -167,7 +167,7 @@ fn catalog_family() -> FamilyDefinition {
                     relief: None,
                 },
                 thread: None,
-            },
+            }),
         },
     ];
     family
@@ -284,11 +284,11 @@ fn counterbore_reliefs_cut_a_sixty_degree_cone_at_the_floor() {
     };
     let volume_with = |clearance, relief: Option<ScalarExpr>| {
         let mut family = catalog_family();
-        let FeatureOperation::Hole {
+        let FeatureOperation::Hole(HoleOperation {
             diameter,
             finish: HoleFinish::Counterbore { relief: slot, .. },
             ..
-        } = &mut family.features[2].operation
+        }) = &mut family.features[2].operation
         else {
             unreachable!()
         };

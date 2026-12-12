@@ -551,7 +551,7 @@ fn measured_drivers_use_exact_extents_of_the_measured_family() {
     secondary.id = "MarkedBlockFamily".into();
     secondary.features.push(FeatureDefinition {
         id: "marker".into(),
-        operation: FeatureOperation::Cylinder {
+        operation: FeatureOperation::Cylinder(CylinderOperation {
             origin: VectorExpr::Literal(VectorQuantity::lengths(
                 50.0,
                 0.0,
@@ -561,7 +561,7 @@ fn measured_drivers_use_exact_extents_of_the_measured_family() {
             axis: VectorExpr::Literal(VectorQuantity::scalars(0.0, 0.0, 1.0)),
             radius: ScalarExpr::Literal(Quantity::length(2.0, LengthUnit::Millimeter)),
             height: ScalarExpr::Literal(Quantity::length(5.0, LengthUnit::Millimeter)),
-        },
+        }),
     });
     let mut graph = InstanceGraph::new(&primary);
     graph.add_family(&secondary).unwrap();

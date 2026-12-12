@@ -172,7 +172,8 @@ fn witnessed_region_references_select_named_material_and_reject_lost_boundary_an
 #[test]
 fn crossing_hints_reject_ties_instead_of_switching_split_branch() {
     let mut f = example();
-    let FeatureOperation::SketchFace { sketch } = &mut f.features[0].operation else {
+    let FeatureOperation::SketchFace(SketchFaceOperation { sketch }) = &mut f.features[0].operation
+    else {
         panic!()
     };
     // Two intersections of a full circle and its diameter are equidistant
@@ -214,7 +215,9 @@ fn discovered_region_references_detect_topology_splits_merges_and_removed_intern
     let session = Session::new().unwrap();
     for merge in [false, true] {
         let mut f = example();
-        let FeatureOperation::SketchFace { sketch } = &mut f.features[0].operation else {
+        let FeatureOperation::SketchFace(SketchFaceOperation { sketch }) =
+            &mut f.features[0].operation
+        else {
             panic!()
         };
         let mm = |v| json!({"literal":{"value":v,"dimension":"length","unit":"millimeter"}});
@@ -370,7 +373,7 @@ fn persistent_sketch_references_keep_descendants_in_both_contributing_branches()
     for (id, x) in [("copy-a", 0.), ("copy-b", 30.)] {
         f.features.push(FeatureDefinition {
             id: id.into(),
-            operation: FeatureOperation::Translate {
+            operation: FeatureOperation::Translate(TranslateOperation {
                 input: "pads".into(),
                 offset: VectorExpr::Literal(VectorQuantity::lengths(
                     x,
@@ -378,14 +381,14 @@ fn persistent_sketch_references_keep_descendants_in_both_contributing_branches()
                     0.,
                     LengthUnit::Millimeter,
                 )),
-            },
+            }),
         });
     }
     f.features.push(FeatureDefinition {
         id: "copies".into(),
-        operation: FeatureOperation::Compound {
+        operation: FeatureOperation::Compound(CompoundOperation {
             inputs: vec!["copy-a".into(), "copy-b".into()],
-        },
+        }),
     });
     let session = Session::new().unwrap();
     let built = part(&f).regenerate(&session).unwrap();
@@ -421,7 +424,7 @@ fn persistent_sketch_base_references_survive_symmetric_and_face_limited_extrusio
         if !symmetric {
             f.features.push(FeatureDefinition {
                 id: "limit".into(),
-                operation: FeatureOperation::Box {
+                operation: FeatureOperation::Box(BoxOperation {
                     origin: VectorExpr::Literal(VectorQuantity::lengths(
                         -5.,
                         -5.,
@@ -434,10 +437,12 @@ fn persistent_sketch_base_references_survive_symmetric_and_face_limited_extrusio
                         1.,
                         LengthUnit::Millimeter,
                     )),
-                },
+                }),
             });
         }
-        let FeatureOperation::Extrude { extent, .. } = &mut f.features[1].operation else {
+        let FeatureOperation::Extrude(ExtrudeOperation { extent, .. }) =
+            &mut f.features[1].operation
+        else {
             panic!()
         };
         *extent = if symmetric {

@@ -4,7 +4,9 @@ fn model() -> ModelDocument {
     ModelDocument::from_json(&view_example("reliable-sketch")["model"].to_string()).unwrap()
 }
 fn definition(model: &ModelDocument) -> &SketchDefinition {
-    let FeatureOperation::SketchFace { sketch } = &model.family.features[0].operation else {
+    let FeatureOperation::SketchFace(SketchFaceOperation { sketch }) =
+        &model.family.features[0].operation
+    else {
         panic!()
     };
     sketch
@@ -38,7 +40,9 @@ fn sketch_diagnose_preview_repair_publish_preserves_source_requirements_and_revi
     let dir = Directory::new();
     let mut model = model();
     let duplicate = definition(&model).constraints[0].clone();
-    let FeatureOperation::SketchFace { sketch } = &mut model.family.features[0].operation else {
+    let FeatureOperation::SketchFace(SketchFaceOperation { sketch }) =
+        &mut model.family.features[0].operation
+    else {
         panic!()
     };
     sketch.constraints.push(duplicate.clone());
@@ -203,10 +207,10 @@ fn sketch_inspection_ignores_unrelated_failure_and_resolves_linked_dependencies(
         0,
         FeatureDefinition {
             id: "aaa-failure".into(),
-            operation: FeatureOperation::Box {
+            operation: FeatureOperation::Box(BoxOperation {
                 origin: point(0., 0., 0.),
                 size: point(-1., 2., 3.),
-            },
+            }),
         },
     );
     let result = inspect_sketch(&dir, &model, "isolated.json");

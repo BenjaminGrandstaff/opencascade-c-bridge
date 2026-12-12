@@ -279,9 +279,9 @@ fn schema_twenty_six_round_trips_curves_and_migrates_line_sketches() {
         constraints: Vec::new(),
         features: vec![FeatureDefinition {
             id: "profile".into(),
-            operation: FeatureOperation::SketchFace {
+            operation: FeatureOperation::SketchFace(SketchFaceOperation {
                 sketch: Box::new(sketch),
-            },
+            }),
         }],
         requirements: Vec::new(),
         datums: Vec::new(),
@@ -347,9 +347,9 @@ fn solves_dimensioned_rectangle_and_generates_face() {
         constraints: Vec::new(),
         features: vec![FeatureDefinition {
             id: "profile".into(),
-            operation: FeatureOperation::SketchFace {
+            operation: FeatureOperation::SketchFace(SketchFaceOperation {
                 sketch: Box::new(sketch),
-            },
+            }),
         }],
         requirements: Vec::new(),
         datums: Vec::new(),

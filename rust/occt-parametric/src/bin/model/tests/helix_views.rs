@@ -57,7 +57,7 @@ fn spring_viewer_rejects_excessive_sampling_and_obeys_global_vertex_budget() {
             .contains("vertex budget")
     );
     assert!(!dir.0.join("limited").exists());
-    let feature = FeatureOperation::Helix {
+    let feature = FeatureOperation::Helix(HelixOperation {
         origin: VectorExpr::Literal(VectorQuantity::lengths(
             0.0,
             0.0,
@@ -70,7 +70,7 @@ fn spring_viewer_rejects_excessive_sampling_and_obeys_global_vertex_budget() {
         pitch: ScalarExpr::Literal(Quantity::length(4.0, LengthUnit::Millimeter)),
         turns: ScalarExpr::Literal(Quantity::scalar(10000.0)),
         left_handed: false,
-    };
+    });
     assert!(
         view_data::helix_samples(&feature, &HashMap::new())
             .unwrap_err()

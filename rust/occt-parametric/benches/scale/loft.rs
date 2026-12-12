@@ -62,11 +62,11 @@ pub(crate) fn loft_case() -> Outcome {
                 .collect();
             definition.features = vec![FeatureDefinition {
                 id: "wing".into(),
-                operation: FeatureOperation::Loft {
+                operation: FeatureOperation::Loft(LoftOperation {
                     sections,
                     smooth: true,
                     ruled: true,
-                },
+                }),
             }];
             let mut part = PartInstance {
                 id: "part".into(),

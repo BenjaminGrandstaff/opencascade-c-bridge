@@ -19,7 +19,7 @@ fn part(f: &FamilyDefinition) -> PartInstance<'_> {
     }
 }
 fn sketch(f: &mut FamilyDefinition) -> &mut SketchDefinition {
-    let FeatureOperation::SketchFace { sketch } = &mut f
+    let FeatureOperation::SketchFace(SketchFaceOperation { sketch }) = &mut f
         .features
         .iter_mut()
         .find(|x| x.id == "profile")

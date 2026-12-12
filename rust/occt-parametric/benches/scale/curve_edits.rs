@@ -59,9 +59,9 @@ fn family(origin: [f64; 3], x: [f64; 3], y: [f64; 3]) -> Result<FamilyDefinition
     let mut definition = block();
     definition.features = vec![FeatureDefinition {
         id: "outline".into(),
-        operation: FeatureOperation::SketchFace {
+        operation: FeatureOperation::SketchFace(SketchFaceOperation {
             sketch: Box::new(sketch),
-        },
+        }),
     }];
     definition.requirements.clear();
     Ok(definition)

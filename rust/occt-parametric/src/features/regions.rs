@@ -109,6 +109,19 @@ pub(super) fn execute<'a>(
     Ok(region)
 }
 
+impl ExecuteOperation for PlanarRegionOperation {
+    fn execute<'session>(
+        &self,
+        execution: &Execution<'_, 'session>,
+    ) -> Result<Shape<'session>, ModelError> {
+        let PlanarRegionOperation { outer, holes } = self;
+        let Execution {
+            session, shapes, ..
+        } = *execution;
+        execute(session, outer, holes, shapes)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
