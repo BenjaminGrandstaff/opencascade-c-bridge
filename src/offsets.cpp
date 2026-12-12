@@ -323,7 +323,9 @@ occt_bridge_status_t occt_bridge_offset(
         if (!exception.empty() || !builder.IsDone() || builder.Shape().IsNull()) {
             return offset_failure(session, builder.MakeOffset(), "offset", exception, {});
         }
-        return store_checked_result(
+        // Like hollow, PerformByJoin's face order varies from call to call on
+        // some inputs (OCCT 7.9).
+        return store_checked_ordered_result(
             session,
             "offset",
             builder.Shape(),

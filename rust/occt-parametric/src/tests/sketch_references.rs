@@ -314,10 +314,11 @@ fn discovered_region_references_detect_topology_splits_merges_and_removed_intern
     assert_eq!(session.shape_count().unwrap(), 0);
 }
 
-/// OCCT's hollow returns this body's faces in a different order from call to
-/// call; the bridge puts them in a fixed order, so every rebuild matches.
+/// OCCT's hollow and offset return faces in a different order from call to
+/// call on this example's fused body; the bridge puts them in a fixed order,
+/// so every rebuild matches.
 #[test]
-fn hollow_face_order_is_the_same_on_every_rebuild() {
+fn hollow_and_offset_face_order_is_the_same_on_every_call() {
     let request: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../tools/model/stable-sketch-references.request.json"
     ))
@@ -327,18 +328,28 @@ fn hollow_face_order_is_the_same_on_every_rebuild() {
         .family;
     let session = Session::new().unwrap();
     let part = part(&f);
-    let face_order = || {
-        let built = part.regenerate(&session).unwrap();
+    let face_order = |shape: &Shape<'_>| {
         session
-            .subshapes(built.shape("body").unwrap(), ShapeType::Face)
+            .subshapes(shape, ShapeType::Face)
             .unwrap()
             .iter()
             .map(|face| session.center_of_mass(face).unwrap())
             .collect::<Vec<_>>()
     };
-    let first = face_order();
+    // Each call rebuilds its input: OCCT's order follows the input's identity.
+    let hollowed = || face_order(part.regenerate(&session).unwrap().shape("body").unwrap());
+    let offset = || {
+        let built = part.regenerate(&session).unwrap();
+        face_order(
+            &session
+                .offset(built.shape("joined").unwrap(), 0.3, 1e-4)
+                .unwrap(),
+        )
+    };
+    let (first_hollow, first_offset) = (hollowed(), offset());
     for _ in 0..5 {
-        assert_eq!(face_order(), first);
+        assert_eq!(hollowed(), first_hollow);
+        assert_eq!(offset(), first_offset);
     }
 }
 
