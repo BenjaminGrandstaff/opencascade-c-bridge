@@ -780,6 +780,52 @@ documents default to 1e-6 mm and 1e-9 rad. Generated OCCT handles and BREPs are 
 excluded: loading a document reconstructs a validated `InstanceGraph`, which
 then regenerates fresh session-owned geometry.
 
+## Use the packaged library
+
+On each push to `main`, Jenkins packages the C library, its header and its CMake files,
+checks the package with the small project in [`tests/package`](tests/package), and
+stores it in the Maven repository set up by k3s-jenkins:
+
+| Commit | Stored as |
+|---|---|
+| Tagged `v0.1.0` | `0.1.0` in `releases`; never replaced |
+| Any other | `0.1.0-SNAPSHOT` in `snapshots`; replaced by each build |
+
+To release, push the commit and its tag together, because Jenkins builds a commit only
+once. The tag must match `VERSION` in `CMakeLists.txt`; raise that afterwards:
+
+```bash
+git tag -a v0.1.0 -m "Release 0.1.0"
+git push origin main v0.1.0
+```
+
+Another CMake project can then download and use it:
+
+```cmake
+set(BINARIES "http://maven.localhost" CACHE STRING "Where packages are stored")
+
+include(FetchContent)
+FetchContent_Declare(
+    occt_bridge
+    URL ${BINARIES}/releases/io/github/benjamingrandstaff/opencascade-c-bridge/0.1.0/opencascade-c-bridge-0.1.0-fc44-x86_64.tar.gz
+    URL_HASH SHA256=...   # add .sha256 to the address to get it
+)
+FetchContent_MakeAvailable(occt_bridge)
+find_package(OpenCascadeCBridge 0.1 REQUIRED PATHS ${occt_bridge_SOURCE_DIR} NO_DEFAULT_PATH)
+target_link_libraries(my_app PRIVATE OpenCascadeCBridge::occt_bridge)
+```
+
+Leave out `URL_HASH` for a snapshot, since its contents change. An existing build folder
+keeps the snapshot it has; delete the folder to fetch a newer one.
+
+The package works on Fedora 44 for x86_64 and does not contain OCCT itself. Install the
+libraries it needs with:
+
+```bash
+sudo dnf install opencascade-foundation opencascade-modeling opencascade-ocaf \
+  opencascade-visualization opencascade-draw freetype fontconfig
+```
+
 ## Parametric example
 
 ```rust

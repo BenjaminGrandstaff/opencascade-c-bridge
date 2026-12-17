@@ -205,3 +205,27 @@ install(
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
 install(FILES include/occt_bridge.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+
+# Lets other projects use find_package(OpenCascadeCBridge).
+include(CMakePackageConfigHelpers)
+set(OCCT_BRIDGE_CMAKE_DIR ${CMAKE_INSTALL_LIBDIR}/cmake/OpenCascadeCBridge)
+configure_package_config_file(
+    cmake/OpenCascadeCBridgeConfig.cmake.in
+    ${CMAKE_CURRENT_BINARY_DIR}/OpenCascadeCBridgeConfig.cmake
+    INSTALL_DESTINATION ${OCCT_BRIDGE_CMAKE_DIR}
+)
+write_basic_package_version_file(
+    ${CMAKE_CURRENT_BINARY_DIR}/OpenCascadeCBridgeConfigVersion.cmake
+    COMPATIBILITY SameMinorVersion
+)
+install(
+    EXPORT OpenCascadeCBridgeTargets
+    NAMESPACE OpenCascadeCBridge::
+    DESTINATION ${OCCT_BRIDGE_CMAKE_DIR}
+)
+install(
+    FILES
+        ${CMAKE_CURRENT_BINARY_DIR}/OpenCascadeCBridgeConfig.cmake
+        ${CMAKE_CURRENT_BINARY_DIR}/OpenCascadeCBridgeConfigVersion.cmake
+    DESTINATION ${OCCT_BRIDGE_CMAKE_DIR}
+)

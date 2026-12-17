@@ -33,6 +33,12 @@ spec:
     CARGO_BUILD_JOBS = '8'
     CARGO_TERM_COLOR = 'never'
     LD_LIBRARY_PATH = "${WORKSPACE}/build"
+    PLATFORM = 'fc44-x86_64'
+    // Where packages are published: the repository set up by k3s-jenkins.
+    BINARIES = 'http://reposilite.maven.svc.cluster.local:8080'
+    PUBLISH_PATH = 'io/github/benjamingrandstaff/opencascade-c-bridge'
+    SNAPSHOTS = 'snapshots'
+    RELEASES = 'releases'
   }
 
   stages {
@@ -108,9 +114,54 @@ spec:
       steps {
         sh '''
           cmake --install build --prefix "$WORKSPACE/dist/opencascade-c-bridge"
-          tar -C dist -czf "opencascade-c-bridge-$(git rev-parse --short HEAD)-fc44-x86_64.tar.gz" opencascade-c-bridge
+          package="$WORKSPACE/opencascade-c-bridge-$(git rev-parse --short HEAD)-$PLATFORM.tar.gz"
+          tar -C dist -czf "$package" opencascade-c-bridge
+
+          # Use the package the way another project would.
+          cmake -S tests/package -B build-package-test -DOCCT_BRIDGE_URL="$package" \
+            -DOCCT_BRIDGE_SHA256="$(sha256sum "$package" | cut -d' ' -f1)"
+          cmake --build build-package-test
+          LD_LIBRARY_PATH= ctest --test-dir build-package-test --output-on-failure
         '''
         archiveArtifacts artifacts: 'opencascade-c-bridge-*.tar.gz', fingerprint: true
+      }
+    }
+
+    // A commit tagged vVERSION becomes a release, which never changes. Any other commit
+    // replaces the snapshot.
+    stage('Publish') {
+      steps {
+        withCredentials([usernamePassword(credentialsId: 'maven-publisher',
+            usernameVariable: 'PUBLISH_USERNAME', passwordVariable: 'PUBLISH_PASSWORD')]) {
+          sh '''
+            version=$(sed -n 's/^CMAKE_PROJECT_VERSION:STATIC=//p' build/CMakeCache.txt)
+            tag=$(git tag --points-at HEAD --list 'v*')
+            if [ -z "$tag" ]; then
+              version="$version-SNAPSHOT"; section=$SNAPSHOTS
+            elif [ "$tag" = "v$version" ]; then
+              section=$RELEASES
+            else
+              echo "The tag is $tag, but CMakeLists.txt has version $version"; exit 1
+            fi
+            name="opencascade-c-bridge-$version-$PLATFORM.tar.gz"
+            url="$BINARIES/$section/$PUBLISH_PATH/$version/$name"
+            if [ -n "$tag" ]; then
+              status=$(curl -sS -o /dev/null -w '%{http_code}' "$url")
+              case $status in
+                200) echo "$name is already released; raise the version to publish again."; exit 0 ;;
+                404) ;;
+                *) echo "The repository answered $status"; exit 1 ;;
+              esac
+            fi
+            # The login goes through standard input, so it is in no command line or log.
+            curl -fsS -o /dev/null -K - -H 'X-Generate-Checksums: true' \
+              -T opencascade-c-bridge-*-"$PLATFORM".tar.gz "$url" <<LOGIN
+user = "$PUBLISH_USERNAME:$PUBLISH_PASSWORD"
+LOGIN
+            echo "Published $section/$PUBLISH_PATH/$version/$name"
+            echo "SHA256 $(sha256sum opencascade-c-bridge-*-"$PLATFORM".tar.gz | cut -d' ' -f1)"
+          '''
+        }
       }
     }
   }
