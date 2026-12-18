@@ -22,3 +22,9 @@ target_link_libraries(box_volume PRIVATE OpenCascadeCBridge::occt_bridge)
 enable_testing()
 add_test(NAME box_volume COMMAND box_volume)
 set_tests_properties(box_volume PROPERTIES PASS_REGULAR_EXPRESSION "volume: 6000\\.0")
+
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_test(NAME occt_model_package
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/model_smoke.py"
+        "${occt_bridge_SOURCE_DIR}/bin/occt-model"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../tools/model/bracket.request.json")

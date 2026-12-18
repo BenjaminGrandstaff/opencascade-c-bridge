@@ -21,9 +21,17 @@ mod view_svg;
 mod visualize;
 use occt_bridge::{Session, StlOptions};
 use occt_parametric::*;
-use serde::Deserialize;
+use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
-use std::{collections::HashSet, error::Error, ffi::OsString, fs, path::Path, process::ExitCode};
+use std::{
+    collections::HashSet,
+    error::Error,
+    ffi::{OsStr, OsString},
+    fs,
+    io::{self, Read},
+    path::Path,
+    process::ExitCode,
+};
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -110,6 +118,22 @@ fn model_failure(stage: &'static str, error: ModelError) -> Failure {
         details: Value::Null,
     }
 }
+fn open_request(source: &OsStr) -> Result<Box<dyn Read>, Failure> {
+    if source == "-" {
+        return Ok(Box::new(io::stdin().lock()));
+    }
+    let file = fs::File::open(source).map_err(|e| failure("request", e))?;
+    Ok(Box::new(file))
+}
+
+fn read_request<T: DeserializeOwned>(source: &OsStr) -> Result<T, Failure> {
+    let mut json = String::new();
+    open_request(source)?
+        .read_to_string(&mut json)
+        .map_err(|e| failure("request", e))?;
+    serde_json::from_str(&json).map_err(|e| failure("request", e))
+}
+
 fn main() -> ExitCode {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     if let [flag, name] = args.as_slice()
@@ -161,7 +185,7 @@ fn run(args: &[OsString]) -> Result<Value, Failure> {
     let [request, destination] = args else {
         return Err(failure(
             "request",
-            "usage: occt-model REQUEST.json NEW_OUTPUT_DIRECTORY",
+            "usage: occt-model REQUEST.json|- NEW_OUTPUT_DIRECTORY",
         ));
     };
     let destination = Path::new(destination);
@@ -174,10 +198,9 @@ fn run(args: &[OsString]) -> Result<Value, Failure> {
             "output directory already exists; choose a new directory",
         ));
     }
-    let source = fs::read_to_string(request).map_err(|e| failure("request", e))?;
     // Decode the nested model through the migration/validation API, rather than
     // accepting an unchecked current/future schema via plain serde.
-    let mut raw: Value = serde_json::from_str(&source).map_err(|e| failure("request", e))?;
+    let mut raw: Value = read_request(request)?;
     let model = ModelDocument::from_json(
         &raw.get("model")
             .ok_or_else(|| failure("request", "model is required"))?

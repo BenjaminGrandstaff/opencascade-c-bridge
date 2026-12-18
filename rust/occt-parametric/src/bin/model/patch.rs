@@ -199,9 +199,7 @@ pub fn preview(path: &OsString, destination: &OsString) -> Result<Value, Failure
     load(path, destination, true)
 }
 fn load(path: &OsString, destination: &OsString, preview: bool) -> Result<Value, Failure> {
-    let mut raw: Value =
-        serde_json::from_str(&fs::read_to_string(path).map_err(|e| failure("request", e))?)
-            .map_err(|e| failure("request", e))?;
+    let mut raw: Value = read_request(path)?;
     let model = ModelDocument::from_json(
         &raw.get("model")
             .ok_or_else(|| failure("request", "model is required"))?

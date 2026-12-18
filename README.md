@@ -237,7 +237,7 @@ project provides the broader serialized source model, including semantic
 validation and clone inheritance resolution. The local `occt-parametric` crate
 is the kernel-facing execution layer for an initial subset of that model.
 
-## AI part authoring
+## Tool integration and AI authoring
 
 [The `occt-model` command](tools/model/README.md) builds a saved model from a
 single JSON request, applies typed parameter edits, verifies requirements, and
@@ -245,6 +245,8 @@ writes an editable model, structured measurements/diagnostics, STEP/STL, and
 isometric SVG previews. Complete bracket, enclosure, shaft, and mating-part
 examples demonstrate the authoring and repair loop. Earlier build directories
 and the source document remain intact after rejected changes.
+External applications can pass JSON directly on standard input and read the
+result using the [CLI integration contract](tools/model/README.md#calling-from-another-application).
 [The local MCP server](tools/model/MCP.md) exposes generated schemas for all
 feature operations, complete examples, build tools and readable artifact
 resources to AI clients. It also exposes drawing export, measurement inspection,
@@ -772,9 +774,10 @@ then regenerates fresh session-owned geometry.
 
 ## Use the packaged library
 
-On each push to `main`, Jenkins packages the C library, its header and its CMake files,
-checks the package with the small project in [`tests/package`](tests/package), and
-stores it in the Maven repository set up by k3s-jenkins:
+On each push to `main`, Jenkins packages the C library, headers, CMake files,
+and the `occt-model` executable. It tests both the extracted CMake package
+and the CLI, then publishes the archive to the Maven repository set up by
+k3s-jenkins.
 
 | Commit | Stored as |
 |---|---|
@@ -815,6 +818,27 @@ libraries it needs with:
 sudo dnf install opencascade-foundation opencascade-modeling opencascade-ocaf \
   opencascade-visualization opencascade-draw freetype fontconfig
 ```
+
+### Use the packaged model CLI
+
+Download and unpack the Fedora 44 snapshot from the configured Maven
+repository. The executable loads the bundled bridge library relative to its
+own location. With the OCCT runtime libraries installed, it needs neither
+Cargo nor a separate library path.
+
+```sh
+repository=http://maven.localhost
+artifact=opencascade-c-bridge
+version=0.1.0-SNAPSHOT
+archive="$artifact-$version-fc44-x86_64.tar.gz"
+curl -fLO "$repository/snapshots/io/github/benjamingrandstaff/$artifact/$version/$archive"
+tar -xzf "$archive"
+./opencascade-c-bridge/bin/occt-model - new-build < request.json
+```
+
+Use the [bracket request](tools/model/bracket.request.json) as a complete
+example. The [CLI integration contract](tools/model/README.md#calling-from-another-application)
+describes request schemas, reports, and artifact paths.
 
 ## Parametric example
 

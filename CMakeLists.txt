@@ -205,6 +205,7 @@ install(
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
 install(FILES include/occt_bridge.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/${PROJECT_NAME})
 
 # Lets other projects use find_package(OpenCascadeCBridge).
 include(CMakePackageConfigHelpers)

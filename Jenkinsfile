@@ -6,6 +6,11 @@ pipeline {
       defaultContainer 'build'
       yaml '''
 spec:
+  # containerd's default profile blocks io_uring before SELinux sees the
+  # optional libuv requests made by CMake and CTest.
+  securityContext:
+    seccompProfile:
+      type: RuntimeDefault
   containers:
   - name: build
     image: registry.fedoraproject.org/fedora:44
@@ -64,7 +69,7 @@ spec:
     stage('C library') {
       steps {
         sh '''
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_LIBDIR=lib64
           cmake --build build -j "$JOBS"
           ctest --test-dir build --output-on-failure
         '''
@@ -107,7 +112,13 @@ spec:
     stage('Package') {
       steps {
         sh '''
-          cmake --install build --prefix "$WORKSPACE/dist/opencascade-c-bridge"
+          # Relocated CLI loads the bridge adjacent to bin/ without a build-tree path.
+          cargo rustc --locked --release --manifest-path rust/occt-parametric/Cargo.toml \
+            --bin occt-model --target-dir "$WORKSPACE/build/model-package" -- \
+            -C strip=symbols -C 'link-arg=-Wl,-rpath,$ORIGIN/../lib64'
+          prefix="$WORKSPACE/dist/opencascade-c-bridge"
+          cmake --install build --prefix "$prefix"
+          install -D -m 755 build/model-package/release/occt-model "$prefix/bin/occt-model"
           package="$WORKSPACE/opencascade-c-bridge-$(git rev-parse --short HEAD)-$PLATFORM.tar.gz"
           tar -C dist -czf "$package" opencascade-c-bridge
 

@@ -1,4 +1,4 @@
-# AI model build command
+# Model build command
 
 `occt-model` accepts one versioned JSON request containing a saved model,
 selected instance outputs, and optional parameter edits. It validates/migrates
@@ -18,6 +18,35 @@ use user-provided IDs as filesystem paths. STEP is one named assembly; STL and
 SVG are per selected output. Select at most one output per instance, up to
 10,000 outputs and 10,000 edits. Intermediate features are excluded unless
 explicitly selected.
+
+## Calling from another application
+
+Pass `-` in the request position to send one UTF-8 JSON document on standard
+input. Close the input after sending it. This works for builds, `--inspect`,
+`--edit`, `--preview-edit`, `--visualize`, and `--import-dxf`. Each
+command still takes a destination path for its results.
+
+A Python caller can read the build report and exit status from the process.
+
+```python
+import json
+import subprocess
+
+result = subprocess.run(
+    ["occt-model", "-", destination],
+    input=json.dumps(request).encode("utf-8"),
+    stdout=subprocess.DEVNULL,
+    stderr=subprocess.PIPE,
+)
+lines = result.stderr.decode("utf-8").splitlines()
+if not lines:
+    raise RuntimeError(f"occt-model exited with code {result.returncode} without a report")
+report = json.loads(lines[-1])
+```
+
+On success, use the report's artifact paths relative to `destination`.
+On a reported failure, use `stage`, `diagnostics`, and any verification
+results to decide whether to revise the request.
 
 ## Request and report contract
 
