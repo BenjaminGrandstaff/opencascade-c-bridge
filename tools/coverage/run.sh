@@ -34,7 +34,7 @@ podman run --rm -v "$root:$root:ro,z" -v "$out:/out:Z" "$image" bash -c "
     # tests while keeping every test and its original time budget enabled.
     export RUST_TEST_THREADS=1
     objects=()
-    for crate in occt-types occt-bridge occt-recipes occt-parametric-core occt-parametric; do
+    for crate in occt-types occt-bridge occt-parametric-core occt-parametric; do
         manifest='$root/rust/'\$crate/Cargo.toml
         if ! cargo test --quiet --locked --manifest-path \"\$manifest\" >/tmp/coverage-tests.log 2>&1; then
             cat /tmp/coverage-tests.log

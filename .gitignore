@@ -1,6 +1,5 @@
 /build/
 /rust/occt-bridge/target/
-/rust/occt-recipes/target/
 /rust/occt-parametric/target/
 /rust/occt-types/target/
 /rust/occt-parametric-core/target/

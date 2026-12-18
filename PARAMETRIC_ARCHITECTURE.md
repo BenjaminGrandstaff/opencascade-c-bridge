@@ -7,8 +7,7 @@ so they can generate and regenerate families of related parts.
 ## Implementation status
 
 The architecture in this document is both a description of implemented
-boundaries and a roadmap. As of ABI version 58, the repository contains three
-Rust layers:
+boundaries and a roadmap. The model engine builds on these Rust layers:
 
 1. **`occt-bridge`** safely wraps session-owned OCCT handles. It includes
    generic primitives, reusable wires and faces, transforms, booleans, sweeps,
@@ -22,12 +21,7 @@ Rust layers:
    validated multi-shell solids with internal voids,
    generated/modified/deleted operation history, and
    history-preserving duplicate handles for transactional reuse.
-2. **`occt-recipes`** owns application-level construction. Its wall-torch
-   recipe is composed entirely from generic bridge operations. The faceted
-   stone recipe builds planar facets, sews them, and closes the shell into a
-   solid, matching the volume of the legacy compatibility constructor it
-   replaces.
-3. **`occt-parametric`** implements the first executable engineering layer:
+2. **`occt-parametric`** implements the first executable engineering layer:
    typed scalar, vector, integer, Boolean, and choice parameters; explicit
    length units; versioned families; persistent instance identity; sparse
    instance overrides; dependency-ordered feature execution; named results;
@@ -1493,9 +1487,8 @@ API unchanged. Hiding the kernel behind an abstract interface is deliberately
 not attempted: history relations, validity and face-naming semantics are
 OpenCASCADE-specific, and no second kernel is planned.
 
-Application-specific constructors belong in `occt-recipes`. The stone and
-torch C entry points remain exported only as compatibility APIs; new Rust
-application code should use the recipe crate.
+Application-specific construction can compose the bridge primitives. The
+stone and torch C entry points continue to support legacy callers.
 
 ## Compatibility rule
 

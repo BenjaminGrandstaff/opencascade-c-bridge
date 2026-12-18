@@ -11,16 +11,15 @@ tracks status and order.
 | C ABI (`src/`, `include/`) | ABI 86 | Stable; exact version match required |
 | `occt-types` (shared value types) | — | No native dependency |
 | `occt-bridge` (safe Rust wrapper) | — | Covers the full ABI; re-exports `occt-types` |
-| `occt-recipes` (application constructors) | — | Stone and wall torch |
 | `occt-parametric-core` (kernel-free engineering layer) | Schema 186 | Definitions, documents, solving and checks without OCCT |
 | `occt-parametric` (kernel regeneration) | Schema 186 | Active development; re-exports the core API |
 
 | Quality gate | Result | Command |
 |---|---|---|
-| Tests | C 8/8, bridge 221 + first-use integration 1 (+1 doc test), recipes 3, parametric core 86 + kernel 829 + example order scan 1 + merge driver 3 + motion command 16 + balance command 4 + drawing command 4 + inspection command 10 + view command 110 + viewer Node 486 + branch command 2 + model command 118, MCP Python 32, mesh Python 4, wing model 6 + CAD 1 | `ctest`, `cargo test` (see README) |
+| Tests | C 8/8, bridge 221 + first-use integration 1 (+1 doc test), parametric core 86 + kernel 829 + example order scan 1 + merge driver 3 + motion command 16 + balance command 4 + drawing command 4 + inspection command 10 + view command 110 + viewer Node 486 + branch command 2 + model command 118, MCP Python 31, mesh Python 4, wing model 6 + CAD 1 | `ctest`, `cargo test` (see README) |
 | SonarQube (indexed Rust) | Gate OK, 0 issues, 93.9% line coverage (2026-10-04); Rust unit tests classified as tests | `tools/sonar/run.sh` |
 | clang-tidy, cppcheck, clang `-Werror` | Clang C++17 `-Werror` build passes. Full static analysis still fails with 3 clang-tidy warnings (2 complexity warnings and one public ABI padding warning) plus 82 cppcheck initialization/style/performance findings. Cppcheck now parses the OCCT handle macros; no parse errors remain. No analyzer checks or thresholds were disabled. | `tools/cpp-lint/run.sh` |
-| Rust formatting and Clippy | Clean across all five crates, including all targets | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` |
+| Rust formatting and Clippy | Clean across all four crates, including all targets | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` |
 | Coverage | 2026-10-23: 92.67% lines overall; C++ 94.31% lines, 83.06% branches, 99.89% functions; Rust 92.30% lines. Test source files are excluded; inline test modules in production files remain in these totals. Instrumented Rust tests pass serially with unchanged timing limits. | `tools/coverage/run.sh` |
 | Scale benchmarks | Current run: all 140 main Rust cases and the standalone document, sketch, solid, assembly and drawing suites pass; all model-command and MCP scale checks pass. Feature history: 100 walks through 10,000 reverse-ordered features in 0.126 s / 5 s. The runner now honors `CARGO_TARGET_DIR` for command checks. | `tools/bench/run.sh` |
 

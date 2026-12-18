@@ -651,7 +651,7 @@ impl Session {
         Ok(self.shape(shape))
     }
 
-    #[deprecated(note = "use occt_recipes::create_faceted_stone")]
+    #[deprecated(note = "compose generic face, sewing, and solid operations")]
     pub fn create_faceted_stone(
         &self,
         bottom_points: &[Vec3],
@@ -687,7 +687,7 @@ impl Session {
         Ok(self.shape(shape))
     }
 
-    #[deprecated(note = "use occt_recipes::create_wall_torch")]
+    #[deprecated(note = "compose generic primitives and compounds")]
     pub fn create_wall_torch(
         &self,
         wall_anchor: Vec3,

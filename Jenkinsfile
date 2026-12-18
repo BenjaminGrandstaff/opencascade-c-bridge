@@ -74,7 +74,7 @@ spec:
     stage('Rust lint') {
       steps {
         sh '''
-          for crate in occt-types occt-parametric-core occt-bridge occt-recipes occt-parametric; do
+          for crate in occt-types occt-parametric-core occt-bridge occt-parametric; do
             cargo fmt --check --manifest-path "rust/$crate/Cargo.toml"
             cargo clippy --quiet --locked --all-targets --manifest-path "rust/$crate/Cargo.toml" -- -D warnings
           done
@@ -85,7 +85,7 @@ spec:
     stage('Rust tests') {
       steps {
         sh '''
-          for crate in occt-types occt-parametric-core occt-bridge occt-recipes occt-parametric; do
+          for crate in occt-types occt-parametric-core occt-bridge occt-parametric; do
             echo "== $crate"
             cargo test --locked --manifest-path "rust/$crate/Cargo.toml"
           done

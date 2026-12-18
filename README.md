@@ -21,7 +21,7 @@ The current C ABI version is **86** and the document schema is **186**.
 | [OCCT Studio](https://github.com/BenjaminGrandstaff/occt-studio) | — | Browser client for the local model API |
 
 Tests: C 8/8, bridge 221, parametric core 86, kernel 829, example order scan 1, view command 110,
-model command 118 and MCP Python 32, all passing. The scale
+model command 118 and MCP Python 31, all passing. The scale
 benchmark suite covers geometry, document operations, sketch authoring, MCP
 and model-command publication, with enforced time budgets. Formatting and Clippy are clean across all crates. Full
 gate results and history live in [the roadmap](ROADMAP.md#current-status).
@@ -279,8 +279,6 @@ The domain knowledge graph and agent harness belong in the consuming system;
 this project supplies geometry, model state, native catalogs, constraints,
 measurements, diagnostics and visualization. See
 [the usage pattern and furniture example](docs/AI_DESIGN_SYSTEMS.md).
-[Five printable dungeon maps](docs/PRINTABLE_MAPS.md) demonstrate the same MCP
-workflow with distinct layouts, a comparison gallery, and STL/STEP exports.
 
 ### Start the AI tools
 
@@ -303,7 +301,6 @@ examples, available tools and missing executables. Counts come from the code.
 
 | Task | MCP tool | Complete example |
 | --- | --- | --- |
-| Build printable tabletop maps | `occt_build` | [Five dungeon maps](docs/PRINTABLE_MAPS.md) |
 | Build folded and flat sheet metal | `occt_build` | [Hemmed tray](tools/model/hemmed-tray.request.json) |
 | Build a shell with a tapped bore | `occt_build` | [Tapped shell](tools/model/tapped-shell.request.json) |
 | Export dimensioned SVG/DXF drawings | `occt_export_drawings` | [Drawing sheet](tools/model/drawing-sheet.request.json) |
@@ -365,8 +362,6 @@ explicit demonstration assumptions. See the [full workflow and limits](tools/mod
   the Rust crates, with no native dependency.
 - [`rust/occt-bridge`](rust/occt-bridge): safe Rust wrapper with session-owned,
   generation-checked shape handles; re-exports `occt-types`.
-- [`rust/occt-recipes`](rust/occt-recipes): application-level geometry recipes
-  composed over the generic bridge.
 - [`rust/occt-parametric-core`](rust/occt-parametric-core): the kernel-free
   part of the engineering layer: model definitions and documents, units and
   expressions, sketch definitions and validation, placement and assembly
@@ -396,9 +391,6 @@ cargo test --manifest-path rust/occt-parametric-core/Cargo.toml
 
 LD_LIBRARY_PATH="$PWD/build" \
   cargo test --manifest-path rust/occt-bridge/Cargo.toml
-
-LD_LIBRARY_PATH="$PWD/build" \
-  cargo test --manifest-path rust/occt-recipes/Cargo.toml
 
 LD_LIBRARY_PATH="$PWD/build" \
   cargo test --manifest-path rust/occt-parametric/Cargo.toml
@@ -483,11 +475,8 @@ SonarQube Community Build indexes the Rust sources but not C/C++; the generic
 report still contains both languages, so editions with the CFamily analyzer
 can import the C/C++ records as well.
 
-Application-specific construction belongs in the dependency-free
-[`occt-recipes`](rust/occt-recipes) crate. Its wall-torch recipe is composed
-entirely from generic bridge primitives, and its faceted-stone recipe sews
-planar facets and closes them into a solid. The corresponding C entry points
-remain exported only for compatibility.
+Application-specific recipes can use the generic primitives from the bridge.
+The existing stone and torch C entry points continue to support legacy callers.
 
 The engineering-model layer is split in two. [`occt-parametric-core`](rust/occt-parametric-core)
 holds everything that does not need the geometry kernel and depends only on
@@ -918,7 +907,6 @@ dependency-free Rust layers:
 - the C++ implementation that owns and operates on OCCT objects;
 - the stable C ABI used by other languages;
 - the dependency-free safe Rust wrapper for that ABI;
-- application recipes composed from generic bridge operations;
 - the unit-aware parametric family and verification model, split into a
   kernel-free core and its OpenCASCADE regeneration;
 - focused C and Rust tests of each layer.
