@@ -136,6 +136,12 @@ fn read_request<T: DeserializeOwned>(source: &OsStr) -> Result<T, Failure> {
 
 fn main() -> ExitCode {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if let [flag] = args.as_slice()
+        && flag == "--capabilities"
+    {
+        println!("{}", schema::capabilities());
+        return ExitCode::SUCCESS;
+    }
     if let [flag, name] = args.as_slice()
         && flag == "--schema"
     {
@@ -146,7 +152,8 @@ fn main() -> ExitCode {
             }
             None => {
                 eprintln!(
-                    "unknown schema; choose request, model, feature, parameter, sketch, requirement, inspection, face_selector, edge_selector, edit, change, sketch_change, or view"
+                    "unknown schema; choose {}",
+                    schema::DOCUMENT_NAMES.join(", ")
                 );
                 ExitCode::FAILURE
             }

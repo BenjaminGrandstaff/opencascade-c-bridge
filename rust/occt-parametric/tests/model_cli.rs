@@ -45,6 +45,51 @@ fn submit(flags: &[&str], request: &str, destination: &Path) -> (bool, Value) {
     (output.status.success(), report)
 }
 
+fn query(args: &[&str]) -> Value {
+    let output = Command::new(env!("CARGO_BIN_EXE_occt-model"))
+        .args(args)
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{:?}: {}",
+        args,
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(output.stderr.is_empty());
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+
+#[test]
+fn external_client_can_discover_operations_and_request_schemas() {
+    let capabilities = query(&["--capabilities"]);
+    assert_eq!(capabilities["schema"], "occb-model-capabilities-v1");
+    assert_eq!(capabilities["stdin_argument"], "-");
+    assert_eq!(capabilities["report_stream"], "stderr");
+    let operations = capabilities["operations"].as_object().unwrap();
+    assert_eq!(operations.len(), 6);
+    assert_eq!(operations["build"]["args"], json!([]));
+    assert_eq!(operations["inspect"]["destination"], "file");
+    assert_eq!(operations["preview_edit"]["request_schema"], "edit");
+    assert_eq!(operations["import_dxf"]["args"], json!(["--import-dxf"]));
+    let names = capabilities["schema_names"].as_array().unwrap();
+    for operation in operations.values() {
+        assert!(names.contains(&operation["request_schema"]));
+    }
+    for name in names {
+        assert!(query(&["--schema", name.as_str().unwrap()])["$schema"].is_string());
+    }
+    let model = query(&["--schema", "model"]);
+    assert_eq!(
+        model["properties"]["schema_version"]["const"],
+        capabilities["model_schema_version"]
+    );
+    let dxf = query(&["--schema", "dxf_import"]);
+    assert_eq!(dxf["properties"]["schema"]["const"], "occb-dxf-import-v1");
+    assert_eq!(dxf["properties"]["feature_id"]["minLength"], 1);
+}
+
 #[test]
 fn external_client_inspects_builds_and_recovers_from_rejection() {
     let workspace = Workspace::new();

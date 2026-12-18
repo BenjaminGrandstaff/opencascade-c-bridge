@@ -21,6 +21,14 @@ explicitly selected.
 
 ## Calling from another application
 
+Run `occt-model --capabilities` to read a single JSON document on stdout with
+schema `occb-model-capabilities-v1`. It lists the current document schema
+version, CLI version, supported operations, and available schema names.
+Each operation supplies `args` to place before the request and destination,
+its `request_schema` name to pass to `occt-model --schema NAME`, and whether
+the destination is a new file or directory. For example, DXF import uses
+`occt-model --schema dxf_import` for its request format.
+
 Pass `-` in the request position to send one UTF-8 JSON document on standard
 input. Close the input after sending it. This works for builds, `--inspect`,
 `--edit`, `--preview-edit`, `--visualize`, and `--import-dxf`. Each

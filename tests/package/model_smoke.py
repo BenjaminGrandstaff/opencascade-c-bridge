@@ -10,10 +10,21 @@ from tempfile import TemporaryDirectory
 def main(binary, request_path):
     request = json.loads(Path(request_path).read_text())
     request["preview"] = False
+    capabilities = json.loads(subprocess.check_output([binary, "--capabilities"], timeout=10))
+    if capabilities["schema"] != "occb-model-capabilities-v1":
+        raise RuntimeError(f"unexpected capabilities document: {capabilities}")
+    if capabilities["model_schema_version"] != request["model"]["schema_version"]:
+        raise RuntimeError("smoke test model and packaged CLI advertise different schema versions")
+    build = capabilities["operations"]["build"]
+    request_schema = json.loads(
+        subprocess.check_output([binary, "--schema", build["request_schema"]], timeout=10)
+    )
+    if request_schema["properties"]["schema"]["const"] != request["schema"]:
+        raise RuntimeError("packaged CLI advertises a different build request schema")
     with TemporaryDirectory(prefix="occt-package-") as directory:
         output = Path(directory) / "build"
         result = subprocess.run(
-            [binary, "-", str(output)],
+            [binary, *build["args"], capabilities["stdin_argument"], str(output)],
             input=json.dumps(request).encode("utf-8"),
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,

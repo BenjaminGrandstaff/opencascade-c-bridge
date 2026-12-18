@@ -7,9 +7,11 @@ use std::collections::HashMap;
 use std::fs::OpenOptions;
 use std::io::Write as _;
 
-#[derive(Deserialize)]
+pub(super) const REQUEST_SCHEMA: &str = "occb-dxf-import-v1";
+
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct Request {
+pub(super) struct Request {
     schema: String,
     /// The DXF file's text.
     dxf: String,
@@ -39,8 +41,8 @@ pub fn run(path: &OsString, destination: &OsString) -> Result<Value, Failure> {
         return Err(failure("request", "DXF import request is too large"));
     }
     let request: Request = serde_json::from_slice(&json).map_err(|e| failure("request", e))?;
-    if request.schema != "occb-dxf-import-v1" {
-        return Err(failure("request", "expected occb-dxf-import-v1"));
+    if request.schema != REQUEST_SCHEMA {
+        return Err(failure("request", format!("expected {REQUEST_SCHEMA}")));
     }
     if request.feature_id.is_empty() {
         return Err(failure("request", "feature_id must not be empty"));

@@ -1,6 +1,42 @@
 //! Authoring schemas generated from the engine's serde-compatible Rust types.
 use super::*;
 
+pub const DOCUMENT_NAMES: &[&str] = &[
+    "request",
+    "model",
+    "feature",
+    "parameter",
+    "sketch",
+    "requirement",
+    "inspection",
+    "face_selector",
+    "edge_selector",
+    "edit",
+    "change",
+    "sketch_change",
+    "view",
+    "dxf_import",
+];
+
+pub fn capabilities() -> Value {
+    json!({
+        "schema": "occb-model-capabilities-v1",
+        "cli_version": env!("CARGO_PKG_VERSION"),
+        "model_schema_version": CURRENT_SCHEMA_VERSION,
+        "stdin_argument": "-",
+        "report_stream": "stderr",
+        "schema_names": DOCUMENT_NAMES,
+        "operations": {
+            "build": {"args": [], "request_schema": "request", "destination": "directory"},
+            "inspect": {"args": ["--inspect"], "request_schema": "inspection", "destination": "file"},
+            "edit": {"args": ["--edit"], "request_schema": "edit", "destination": "directory"},
+            "preview_edit": {"args": ["--preview-edit"], "request_schema": "edit", "destination": "directory"},
+            "visualize": {"args": ["--visualize"], "request_schema": "view", "destination": "directory"},
+            "import_dxf": {"args": ["--import-dxf"], "request_schema": "dxf_import", "destination": "file"}
+        }
+    })
+}
+
 pub fn document(name: &str) -> Option<Value> {
     let mut schema = match name {
         "request" => serde_json::to_value(schemars::schema_for!(Request)),
@@ -16,6 +52,7 @@ pub fn document(name: &str) -> Option<Value> {
         "sketch_change" => serde_json::to_value(schemars::schema_for!(patch::sketch::SketchChange)),
         "change" => serde_json::to_value(schemars::schema_for!(patch::Change)),
         "view" => serde_json::to_value(schemars::schema_for!(visualize::ViewRequest)),
+        "dxf_import" => serde_json::to_value(schemars::schema_for!(dxf_import::Request)),
         _ => return None,
     }
     .expect("JSON Schema is serializable");
@@ -48,6 +85,10 @@ pub fn document(name: &str) -> Option<Value> {
     } else if name == "model" {
         schema["properties"]["schema_version"] =
             json!({"type":"integer","const":CURRENT_SCHEMA_VERSION});
+    } else if name == "dxf_import" {
+        schema["properties"]["schema"] =
+            json!({"type":"string","const":dxf_import::REQUEST_SCHEMA});
+        schema["properties"]["feature_id"]["minLength"] = json!(1);
     }
     Some(schema)
 }
