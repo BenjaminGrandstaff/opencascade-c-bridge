@@ -3,8 +3,10 @@
 A small, stable C ABI over Open Cascade (OCCT), designed to be wrapped safely
 from Rust and other languages. Open Cascade C++ objects never cross the ABI.
 On top of it sits a parametric CAD engine: versioned JSON documents for
-sketches, solids, sheet metal, assemblies and drawings, a local studio for
-editing them, and an AI authoring loop (`occt-model` and its MCP server).
+sketches, solids, sheet metal, assemblies and drawings. Tools can author
+models with `occt-model` and its MCP server. The companion
+[OCCT Studio](https://github.com/BenjaminGrandstaff/occt-studio) provides
+interactive editing in the browser.
 
 The current C ABI version is **86** and the document schema is **186**.
 
@@ -16,10 +18,10 @@ The current C ABI version is **86** and the document schema is **186**.
 | `occt-bridge` (safe Rust wrapper) | ABI 86 | Covers the full ABI |
 | `occt-parametric-core` (kernel-free) | Schema 186 | Definitions, documents, solving and checks without OCCT |
 | `occt-parametric` (kernel regeneration) | Schema 186 | Active development |
-| Sketch studio and viewer (`occt-view --serve`) | — | Edits the same documents; adds no capability of its own |
+| [OCCT Studio](https://github.com/BenjaminGrandstaff/occt-studio) | — | Browser client for the local model API |
 
 Tests: C 8/8, bridge 221, parametric core 86, kernel 829, example order scan 1, view command 110,
-model command 118, viewer Node 486 and MCP Python 32, all passing. The scale
+model command 118 and MCP Python 32, all passing. The scale
 benchmark suite covers geometry, document operations, sketch authoring, MCP
 and model-command publication, with enforced time budgets. Formatting and Clippy are clean across all crates. Full
 gate results and history live in [the roadmap](ROADMAP.md#current-status).
@@ -108,8 +110,7 @@ remaining priorities.
 
 ## Screenshots
 
-Captured from `occt-view --serve` (classic viewer at `/`, sketch studio at
-`/studio`).
+Captured from [OCCT Studio](https://github.com/BenjaminGrandstaff/occt-studio) with the classic viewer at `/` and the sketch studio at `/studio`.
 
 | | |
 |---|---|
@@ -612,7 +613,7 @@ hole callouts, which set the limits that measured sizes are judged by.
 Schema 164 adds the booklet's optional 60° countersink relief under socket
 heads, as a catalog dimension and a counterbore option.
 
-`occt-view --serve` also serves a sketch studio at `/studio`: every sketch is
+[OCCT Studio](https://github.com/BenjaminGrandstaff/occt-studio) provides the sketch studio at `/studio`: every sketch is
 drawn on its plane in the 3D view as a layer; a side palette of icon tools
 draws every sketch shape with snapping that adds the obvious constraints;
 selections offer the constraints they can take, and Delete removes them with

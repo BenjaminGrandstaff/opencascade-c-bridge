@@ -1,5 +1,7 @@
 //! `--serve`: a localhost page that renders the model with WebGL, edits
 //! family parameter defaults, saves them, and follows saves made elsewhere.
+#[path = "serve_assets.rs"]
+mod assets;
 #[path = "serve_datum.rs"]
 mod datum;
 #[path = "serve_dxf.rs"]
@@ -26,8 +28,7 @@ mod sketch_crossings;
 mod sketch_links;
 #[path = "serve_spline_refinement.rs"]
 mod spline_refinement;
-#[path = "serve_studio.rs"]
-mod studio;
+pub(super) use assets::WebAssets;
 #[path = "serve_templates.rs"]
 mod templates;
 use super::{POLL, stamp, view_data};
@@ -49,13 +50,6 @@ use std::{
     time::{Instant, SystemTime},
 };
 
-const INDEX: &str = include_str!("web/index.html");
-const VIEWER: &str = include_str!("web/viewer.mjs");
-const ANNOTATIONS: &str = include_str!("../../../../../tools/model/viewer/viewer.js");
-const ANNOTATION_PANEL: &str = include_str!("../../../../../tools/model/viewer/panel.html");
-const ASSEMBLY_ANNOTATIONS: &str = include_str!("web/assembly_annotations.mjs");
-const ANNOTATION_BRIDGE: &str = include_str!("web/annotations.mjs");
-const ANNOTATION_STYLE: &str = include_str!("../../../../../tools/model/viewer/viewer.css");
 const MAX_HEADER_BYTES: usize = 16 * 1024;
 const MAX_BODY_BYTES: usize = 1024 * 1024;
 /// A shared-session change carries a whole model, bounded like MCP resources.
@@ -641,25 +635,7 @@ impl Studio {
     pub(super) fn handle(&mut self, method: &str, target: &str, body: &[u8]) -> Response {
         self.follow_disk();
         let (path, query) = target.split_once('?').unwrap_or((target, ""));
-        if method == "GET"
-            && let Some(response) = studio::asset(path)
-        {
-            return response;
-        }
         match (method, path) {
-            ("GET", "/") => Response::text(200, "text/html; charset=utf-8", INDEX),
-            ("GET", "/viewer.mjs") => Response::text(200, "text/javascript", VIEWER),
-            ("GET", "/assembly_annotations.mjs") => {
-                Response::text(200, "text/javascript", ASSEMBLY_ANNOTATIONS)
-            }
-            ("GET", "/annotations.mjs") => {
-                Response::text(200, "text/javascript", ANNOTATION_BRIDGE)
-            }
-            ("GET", "/annotation-panel.html") => {
-                Response::text(200, "text/html; charset=utf-8", ANNOTATION_PANEL)
-            }
-            ("GET", "/annotations.js") => Response::text(200, "text/javascript", ANNOTATIONS),
-            ("GET", "/annotations.css") => Response::text(200, "text/css", ANNOTATION_STYLE),
             ("GET", "/api/annotations") => {
                 let id = query
                     .split('&')
@@ -671,84 +647,7 @@ impl Studio {
                     None => Response::error(400, "annotations need ?id="),
                 }
             }
-            ("GET", "/sketch-studio-loft-seams.mjs") => Response::text(
-                200,
-                "text/javascript",
-                include_str!("web/sketch-studio-loft-seams.mjs"),
-            ),
-            ("GET", "/sketch-studio-loft-pick.mjs") => Response::text(
-                200,
-                "text/javascript",
-                include_str!("web/sketch-studio-loft-pick.mjs"),
-            ),
-            ("GET", "/sketch-studio-loft-guides.mjs") => Response::text(
-                200,
-                "text/javascript",
-                include_str!("web/sketch-studio-loft-guides.mjs"),
-            ),
-            ("GET", "/solid-loft-constraints.mjs") => Response::text(
-                200,
-                "text/javascript",
-                include_str!("web/solid-loft-constraints.mjs"),
-            ),
-            ("GET", "/solid-loft-splits.mjs") => Response::text(
-                200,
-                "text/javascript",
-                include_str!("web/solid-loft-splits.mjs"),
-            ),
-            ("GET", "/solid-loft-correspondence.mjs") => Response::text(
-                200,
-                "text/javascript",
-                include_str!("web/solid-loft-correspondence.mjs"),
-            ),
-            ("GET", "/solid-hole-threads.mjs") => Response::text(
-                200,
-                "text/javascript",
-                include_str!("web/solid-hole-threads.mjs"),
-            ),
-            ("GET", "/session-notice.mjs") => Response::text(
-                200,
-                "text/javascript",
-                include_str!("web/session-notice.mjs"),
-            ),
-            ("GET", "/solid-sheet-metal.mjs") => Response::text(
-                200,
-                "text/javascript",
-                include_str!("web/solid-sheet-metal.mjs"),
-            ),
-            ("GET", "/solid-tools.mjs") => {
-                Response::text(200, "text/javascript", include_str!("web/solid-tools.mjs"))
-            }
-            ("GET", "/solid-sweep-options.mjs") => Response::text(
-                200,
-                "text/javascript",
-                include_str!("web/solid-sweep-options.mjs"),
-            ),
-            ("GET", "/solid-loft.mjs") => {
-                Response::text(200, "text/javascript", include_str!("web/solid-loft.mjs"))
-            }
-            ("GET", "/solid-extrusion.mjs") => Response::text(
-                200,
-                "text/javascript",
-                include_str!("web/solid-extrusion.mjs"),
-            ),
-            ("GET", "/solid-holes.mjs") => {
-                Response::text(200, "text/javascript", include_str!("web/solid-holes.mjs"))
-            }
-            ("GET", "/solid-joints.mjs") => {
-                Response::text(200, "text/javascript", include_str!("web/solid-joints.mjs"))
-            }
-            ("GET", "/solid-parts.mjs") => {
-                Response::text(200, "text/javascript", include_str!("web/solid-parts.mjs"))
-            }
-            ("GET", "/solid-finishes.mjs") => Response::text(
-                200,
-                "text/javascript",
-                include_str!("web/solid-finishes.mjs"),
-            ),
-            ("GET", "/solid-editor.mjs") => {
-                Response::text(200, "text/javascript", include_str!("web/solid-editor.mjs"))
-            }
+
             ("POST", "/api/feature-history") => match self.feature_history_edit(body) {
                 Ok(value) => Response::json(200, &value),
                 Err(error) => Response::error(400, &error),
@@ -758,99 +657,12 @@ impl Studio {
                 Ok(data) => Response::json(200, &data),
                 Err(error) => Response::error(422, &error),
             },
-            ("GET", "/canvas-tools.mjs") => {
-                Response::text(200, "text/javascript", include_str!("web/canvas-tools.mjs"))
-            }
-            ("GET", "/shape-controls.mjs") => Response::text(
-                200,
-                "text/javascript",
-                include_str!("web/shape-controls.mjs"),
-            ),
-            ("GET", "/generated-points.mjs") => Response::text(
-                200,
-                "text/javascript",
-                include_str!("web/generated-points.mjs"),
-            ),
-            ("GET", "/geometry-names.mjs") => Response::text(
-                200,
-                "text/javascript; charset=utf-8",
-                include_str!("web/geometry-names.mjs"),
-            ),
-            ("GET", "/spline-sample-pick.mjs") => Response::text(
-                200,
-                "text/javascript; charset=utf-8",
-                include_str!("web/spline-sample-pick.mjs"),
-            ),
-            ("GET", "/crossing-pick.mjs") => Response::text(
-                200,
-                "text/javascript",
-                include_str!("web/crossing-pick.mjs"),
-            ),
-            ("GET", "/crossing-review.mjs") => Response::text(
-                200,
-                "text/javascript",
-                include_str!("web/crossing-review.mjs"),
-            ),
-            ("GET", "/point-links.mjs") => {
-                Response::text(200, "text/javascript", include_str!("web/point-links.mjs"))
-            }
-            ("GET", "/sketch-dependencies.mjs") => Response::text(
-                200,
-                "text/javascript",
-                include_str!("web/sketch-dependencies.mjs"),
-            ),
-            ("GET", "/projection-refinement.mjs") => Response::text(
-                200,
-                "text/javascript",
-                include_str!("web/projection-refinement.mjs"),
-            ),
-            ("GET", "/spline-refinement.mjs") => Response::text(
-                200,
-                "text/javascript",
-                include_str!("web/spline-refinement.mjs"),
-            ),
-            ("GET", "/spline-controls.mjs") => Response::text(
-                200,
-                "text/javascript",
-                include_str!("web/spline-controls.mjs"),
-            ),
+
             ("POST", "/api/sketch-drag") => match self.sketch_drag(body) {
                 Ok(data) => Response::json(200, &data),
                 Err(error) => Response::error(422, &error),
             },
-            ("GET", "/pattern-controls.mjs") => Response::text(
-                200,
-                "text/javascript; charset=utf-8",
-                include_str!("web/pattern-controls.mjs"),
-            ),
-            ("GET", "/weighted-point-controls.mjs") => Response::text(
-                200,
-                "text/javascript; charset=utf-8",
-                include_str!("web/weighted-point-controls.mjs"),
-            ),
-            ("GET", "/constraint-controls.mjs") => Response::text(
-                200,
-                "text/javascript",
-                include_str!("web/constraint-controls.mjs"),
-            ),
-            ("GET", "/sketch-editor.mjs") => Response::text(
-                200,
-                "text/javascript",
-                include_str!("web/sketch-editor.mjs"),
-            ),
-            ("GET", "/sketch-create.mjs") => Response::text(
-                200,
-                "text/javascript",
-                include_str!("web/sketch-create.mjs"),
-            ),
-            ("GET", "/sketch-links.mjs") => {
-                Response::text(200, "text/javascript", include_str!("web/sketch-links.mjs"))
-            }
-            ("GET", "/profile-controls.mjs") => Response::text(
-                200,
-                "text/javascript",
-                include_str!("web/profile-controls.mjs"),
-            ),
+
             ("POST", "/api/loft-profile-report") => match self.loft_profile_report(body) {
                 Ok(data) => Response::json(200, &data),
                 Err(error) => Response::error(422, &error),
@@ -1315,12 +1127,18 @@ fn result_json(result: &occt_parametric::VerificationResult) -> Value {
 }
 
 /// Serves requests one at a time until the process ends.
-pub(super) fn serve(studio: &mut Studio, listener: &TcpListener) -> Result<(), Box<dyn Error>> {
+pub(super) fn serve(
+    studio: &mut Studio,
+    listener: &TcpListener,
+    web: Option<&WebAssets>,
+) -> Result<(), Box<dyn Error>> {
     let port = listener.local_addr()?.port();
     for stream in listener.incoming() {
         let Ok(mut stream) = stream else { continue };
         let response = match read_request(&mut stream, port) {
-            Ok((method, path, body)) => studio.handle(&method, &path, &body),
+            Ok((method, path, body)) => web
+                .and_then(|web| web.response(&method, &path))
+                .unwrap_or_else(|| studio.handle(&method, &path, &body)),
             Err(response) => response,
         };
         let _ = write_response(&mut stream, &response);

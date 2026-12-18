@@ -52,10 +52,10 @@ spec:
           dnf -y -q install --setopt=install_weak_deps=False \
             gcc-c++ cmake make git-core opencascade-devel freetype-devel \
             fontconfig-devel liberation-sans-fonts \
-            rust cargo clippy rustfmt nodejs python3 python3-pip
+            rust cargo clippy rustfmt python3 python3-pip
           git config --global --add safe.directory "$WORKSPACE"
           git log -1 --oneline
-          cmake --version | head -1; rustc --version; node --version; python3 --version
+          cmake --version | head -1; rustc --version; python3 --version
           rpm -q opencascade-devel
         '''
       }
@@ -90,12 +90,6 @@ spec:
             cargo test --locked --manifest-path "rust/$crate/Cargo.toml"
           done
         '''
-      }
-    }
-
-    stage('Viewer tests') {
-      steps {
-        sh 'node --test --test-concurrency=1 rust/occt-parametric/src/bin/view/web/*.test.mjs'
       }
     }
 

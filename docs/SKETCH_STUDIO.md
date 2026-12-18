@@ -1,8 +1,9 @@
 # Sketch studio (plan)
 
-Status: built (phases 0–5, 2026-10-15). Open it with `occt-view --serve`
-at `/studio`, or from the "Sketch studio" link in the classic viewer. The
-classic sketch editor is unchanged and stays available.
+The browser application lives in [OCCT Studio](https://github.com/BenjaminGrandstaff/occt-studio).
+Run it with the studio launcher or pass its `web` directory to `occt-view --serve --assets`.
+
+Open `/studio` or follow the "Sketch studio" link in the classic viewer.
 
 The sketch studio replaces the panel-driven sketch editor with sketching
 directly in the 3D model view. Each sketch is a layer on its own plane.

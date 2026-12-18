@@ -13,7 +13,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-const USAGE: &str = "usage: occt-view MODEL.json [--output NAME] [--dir NEW_DIRECTORY] [--no-open] [--watch]\n       occt-view MODEL.json --serve [--port PORT] [--output NAME] [--no-open]";
+const USAGE: &str = "usage: occt-view MODEL.json [--output NAME] [--dir NEW_DIRECTORY] [--no-open] [--watch]\n       occt-view MODEL.json --serve [--assets DIRECTORY] [--port PORT] [--output NAME] [--no-open]";
 /// Default `--serve` port, next to the wing layout workshop's 8790.
 const DEFAULT_PORT: u16 = 8791;
 
@@ -31,6 +31,7 @@ struct Options {
     open: bool,
     watch: bool,
     serve: bool,
+    assets: Option<PathBuf>,
     port: u16,
 }
 
@@ -53,6 +54,7 @@ fn parse(args: &[OsString]) -> Result<Options, Box<dyn Error>> {
     let mut open = true;
     let mut watch = false;
     let mut serve = false;
+    let mut assets = None;
     let mut port = DEFAULT_PORT;
     let mut args = args.iter();
     while let Some(arg) = args.next() {
@@ -70,6 +72,7 @@ fn parse(args: &[OsString]) -> Result<Options, Box<dyn Error>> {
             Some("--no-open") => open = false,
             Some("--watch") => watch = true,
             Some("--serve") => serve = true,
+            Some("--assets") => assets = Some(PathBuf::from(value()?)),
             Some("--port") => {
                 port = value()?
                     .to_str()
@@ -81,6 +84,9 @@ fn parse(args: &[OsString]) -> Result<Options, Box<dyn Error>> {
             _ => return Err(USAGE.into()),
         }
     }
+    if !serve && assets.is_some() {
+        return Err("--assets requires --serve".into());
+    }
     Ok(Options {
         model: model.ok_or(USAGE)?,
         output,
@@ -88,6 +94,7 @@ fn parse(args: &[OsString]) -> Result<Options, Box<dyn Error>> {
         open,
         watch,
         serve,
+        assets,
         port,
     })
 }
@@ -185,6 +192,11 @@ fn serve_model(options: &Options) -> Result<(), Box<dyn Error>> {
     if options.watch || options.directory.is_some() {
         return Err("--serve follows file changes itself and writes no view directory".into());
     }
+    let assets = options
+        .assets
+        .as_deref()
+        .map(serve::WebAssets::load)
+        .transpose()?;
     let mut studio = serve::Studio::load(&options.model, options.output.clone())?;
     let listener = std::net::TcpListener::bind(("127.0.0.1", options.port))?;
     let url = format!("http://127.0.0.1:{}/", listener.local_addr()?.port());
@@ -193,7 +205,7 @@ fn serve_model(options: &Options) -> Result<(), Box<dyn Error>> {
         "occt-view: serving {}; press Ctrl-C to stop",
         options.model.display()
     );
-    if options.open {
+    if options.open && assets.is_some() {
         // Best effort: the URL is printed either way.
         let _ = Command::new("xdg-open")
             .arg(&url)
@@ -202,7 +214,7 @@ fn serve_model(options: &Options) -> Result<(), Box<dyn Error>> {
             .stderr(Stdio::null())
             .spawn();
     }
-    serve::serve(&mut studio, &listener)
+    serve::serve(&mut studio, &listener, assets.as_ref())
 }
 
 /// Modification time and length, which change when an editor saves.

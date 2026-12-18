@@ -325,22 +325,11 @@ fn thickness(state: &serde_json::Value) -> f64 {
 }
 
 #[test]
-fn studio_serves_the_page_and_model_and_applies_saves_and_follows_edits() {
+fn studio_serves_the_model_and_applies_saves_and_follows_edits() {
     let directory = Directory::new();
     let model = PathBuf::from(directory.model(&document()));
     let mut studio = serve::Studio::load(&model, None).unwrap();
-    let page = studio.handle("GET", "/", b"");
-    assert_eq!(page.status, 200);
-    assert!(
-        String::from_utf8(page.body)
-            .unwrap()
-            .contains("./viewer.mjs")
-    );
-    assert_eq!(studio.handle("GET", "/viewer.mjs", b"").status, 200);
-    assert_eq!(
-        studio.handle("GET", "/sketch-dependencies.mjs", b"").status,
-        200
-    );
+    assert_eq!(studio.handle("GET", "/", b"").status, 404);
     assert_eq!(
         get(&mut studio, "/api/sketches").1["feature_dependencies"]["bracket"],
         json!(["boss", "plate"])
@@ -434,6 +423,37 @@ fn studio_serves_the_page_and_model_and_applies_saves_and_follows_edits() {
 }
 
 #[test]
+fn external_assets_are_served_alongside_the_api() {
+    let directory = Directory::new();
+    let assets = directory.0.join("web");
+    fs::create_dir(&assets).unwrap();
+    for (name, body) in [
+        ("index.html", "classic"),
+        ("sketch-studio.html", "studio"),
+        ("viewer.mjs", "script"),
+        ("viewer.test.mjs", "test"),
+    ] {
+        fs::write(assets.join(name), body).unwrap();
+    }
+    let web = serve::WebAssets::load(&assets).unwrap();
+    for (route, expected) in [
+        ("/", "classic"),
+        ("/studio", "studio"),
+        ("/studio/", "studio"),
+        ("/viewer.mjs?v=1", "script"),
+    ] {
+        assert_eq!(
+            web.response("GET", route).unwrap().body,
+            expected.as_bytes()
+        );
+    }
+    for route in ["/api/state", "/viewer.test.mjs", "/../index.html"] {
+        assert!(web.response("GET", route).is_none());
+    }
+    assert!(web.response("POST", "/studio").is_none());
+}
+
+#[test]
 fn server_accepts_only_local_hosts_and_marked_posts() {
     use std::io::{Read as _, Write as _};
     let directory = Directory::new();
@@ -443,7 +463,7 @@ fn server_accepts_only_local_hosts_and_marked_posts() {
     let port = listener.local_addr().unwrap().port();
     // Serves until the test process exits.
     thread::spawn(move || {
-        let _ = serve::serve(&mut studio, &listener);
+        let _ = serve::serve(&mut studio, &listener, None);
     });
     let request = |text: String| {
         let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
@@ -940,15 +960,6 @@ fn annotated_dimensions_follow_live_edits_instance_scope_and_save_revert() {
             .status,
         422
     );
-    for asset in [
-        "/assembly_annotations.mjs",
-        "/annotations.js",
-        "/annotations.css",
-        "/annotations.mjs",
-        "/annotation-panel.html",
-    ] {
-        assert_eq!(studio.handle("GET", asset, b"").status, 200);
-    }
 }
 
 #[test]
@@ -1144,10 +1155,6 @@ fn visual_constraint_conflicts_preview_without_replacing_the_accepted_model() {
             .unwrap()
             .iter()
             .any(|p| p["id"] == "width")
-    );
-    assert_eq!(
-        studio.handle("GET", "/constraint-controls.mjs", b"").status,
-        200
     );
     let (_, state) = get(&mut studio, "/api/state");
     let (_, instances) = get(&mut studio, "/api/instances");
@@ -1796,11 +1803,6 @@ fn profile_loft_controls_preview_hollow_boolean_tools_and_save_ordered_tracks() 
         let document = ModelDocument::from_json(&model_json.to_string()).unwrap();
         let model = PathBuf::from(directory.model(&document));
         let mut studio = serve::Studio::load(&model, Some("body".into())).unwrap();
-        assert_eq!(studio.handle("GET", "/solid-loft.mjs", b"").status, 200);
-        assert_eq!(
-            studio.handle("GET", "/solid-sweep-options.mjs", b"").status,
-            200
-        );
         let data = get(&mut studio, "/api/features").1;
         let state = get(&mut studio, "/api/state").1;
         let mesh = studio.handle("GET", "/api/model.gltf", b"").body;
@@ -1950,10 +1952,6 @@ fn geometric_extrusion_controls_follow_limits_and_save_unflattened_boolean_tools
         let document = extrusion_limit_document();
         let model = PathBuf::from(directory.model(&document));
         let mut studio = serve::Studio::load(&model, Some("body".into())).unwrap();
-        assert_eq!(
-            studio.handle("GET", "/solid-extrusion.mjs", b"").status,
-            200
-        );
         let data = get(&mut studio, "/api/features").1;
         let state = get(&mut studio, "/api/state").1;
         let mesh = studio.handle("GET", "/api/model.gltf", b"").body;
@@ -2080,12 +2078,6 @@ fn picked_limiting_faces_author_live_extrusion_selectors_without_mesh_indices() 
     let document = extrusion_limit_document();
     let model = PathBuf::from(directory.model(&document));
     let mut studio = serve::Studio::load(&model, Some("body".into())).unwrap();
-    assert_eq!(
-        studio
-            .handle("GET", "/sketch-studio-limit-pick.mjs", b"")
-            .status,
-        200
-    );
     let data = get(&mut studio, "/api/features").1;
     let state = get(&mut studio, "/api/state").1;
     let response = studio.handle(
@@ -2254,7 +2246,6 @@ fn solid_edge_finishes_preview_picked_selectors_and_save_parameter_drivers_with_
         let document = edge_finish_document();
         let model = PathBuf::from(directory.model(&document));
         let mut studio = serve::Studio::load(&model, Some("body".into())).unwrap();
-        assert_eq!(studio.handle("GET", "/solid-finishes.mjs", b"").status, 200);
         let data = get(&mut studio, "/api/features").1;
         assert_eq!(data["dependencies"]["body"], json!(["profile"]));
         let state = get(&mut studio, "/api/state").1;
@@ -4625,10 +4616,6 @@ fn crossing_review_exports_native_resolved_windows_for_parameters_and_read_only_
     );
     assert_eq!(get(&mut studio, "/api/state").1, state);
     assert_eq!(get(&mut studio, "/api/annotations?id=part").1, moved);
-    assert_eq!(
-        studio.handle("GET", "/crossing-review.mjs", b"").status,
-        200
-    );
 }
 
 #[test]
@@ -4877,10 +4864,6 @@ fn generated_point_catalogues_and_drawn_consumers_survive_source_edits_and_save(
     let model = PathBuf::from(directory.model(&document));
     let original = fs::read_to_string(&model).unwrap();
     let mut studio = serve::Studio::load(&model, Some("body".into())).unwrap();
-    assert_eq!(
-        studio.handle("GET", "/generated-points.mjs", b"").status,
-        200
-    );
     let metadata = get(&mut studio, "/api/sketches").1["sketches"][0].clone();
     let names = metadata["generated_points"].as_array().unwrap();
     assert!(names.contains(&json!("row:2:outline:corner1")));
@@ -5385,9 +5368,6 @@ fn spline_sample_queries_are_read_only_guarded_and_create_source_linked_points()
     let model = PathBuf::from(directory.model(&document));
     let original = fs::read_to_string(&model).unwrap();
     let mut studio = serve::Studio::load(&model, Some("body".into())).unwrap();
-    for path in ["/spline-sample-pick.mjs", "/geometry-names.mjs"] {
-        assert_eq!(studio.handle("GET", path, b"").status, 200);
-    }
     let data = get(&mut studio, "/api/sketches").1;
     let baseline = data["sketches"][0]["definition"].clone();
     let state = get(&mut studio, "/api/state").1;
@@ -5939,12 +5919,6 @@ fn weighted_authoring_drafts_follow_generated_points_and_parameter_weights_after
     let model = PathBuf::from(directory.model(&document));
     let original = fs::read_to_string(&model).unwrap();
     let mut studio = serve::Studio::load(&model, Some("body".into())).unwrap();
-    assert_eq!(
-        studio
-            .handle("GET", "/weighted-point-controls.mjs", b"")
-            .status,
-        200
-    );
     let mut draft = get(&mut studio, "/api/sketches").1["sketches"][0]["definition"].clone();
     let mm = |value| json!({"literal":{"value":value,"dimension":"length","unit":"millimeter"}});
     draft["points"]
@@ -6033,10 +6007,6 @@ fn authored_pattern_drafts_generate_all_three_kinds_and_guard_dependent_referenc
         let model = PathBuf::from(directory.model(&document));
         let original = fs::read_to_string(&model).unwrap();
         let mut studio = serve::Studio::load(&model, Some("body".into())).unwrap();
-        assert_eq!(
-            studio.handle("GET", "/pattern-controls.mjs", b"").status,
-            200
-        );
         let mut draft = get(&mut studio, "/api/sketches").1["sketches"][0]["definition"].clone();
         let constraints = draft["constraints"].clone();
         draft["patterns"] = json!([pattern]);
@@ -6089,42 +6059,6 @@ fn authored_pattern_drafts_generate_all_three_kinds_and_guard_dependent_referenc
 }
 
 #[test]
-fn sketch_studio_page_and_every_module_it_imports_are_served() {
-    let directory = Directory::new();
-    let model = PathBuf::from(directory.model(&document()));
-    let mut studio = serve::Studio::load(&model, None).unwrap();
-    let page = studio.handle("GET", "/studio", b"");
-    assert_eq!(page.status, 200);
-    assert!(page.content_type.starts_with("text/html"));
-    // Follow relative imports from the page through every module.
-    let mut pending = vec![String::from_utf8(page.body).unwrap()];
-    let mut seen = std::collections::BTreeSet::new();
-    while let Some(source) = pending.pop() {
-        for quote in ['\'', '"'] {
-            let marker = format!("from {quote}./");
-            for (index, _) in source.match_indices(&marker) {
-                let rest = &source[index + marker.len()..];
-                let name = &rest[..rest.find(quote).unwrap()];
-                if seen.insert(name.to_owned()) {
-                    let response = studio.handle("GET", &format!("/{name}"), b"");
-                    assert_eq!(response.status, 200, "{name} is not served");
-                    assert!(
-                        response.content_type.starts_with("text/javascript"),
-                        "{name}"
-                    );
-                    pending.push(String::from_utf8(response.body).unwrap());
-                }
-            }
-        }
-    }
-    assert!(seen.contains("sketch-studio-app.mjs"), "{seen:?}");
-    // The classic viewer links to the studio.
-    let classic = String::from_utf8(studio.handle("GET", "/", b"").body).unwrap();
-    assert!(classic.contains("href=\"/studio\""));
-    assert!(seen.contains("viewer.mjs"), "{seen:?}");
-}
-
-#[test]
 fn studio_primitive_gallery_regenerates_exact_curves_text_and_closed_control_splines() {
     let directory = Directory::new();
     let request: serde_json::Value = serde_json::from_str(include_str!(
@@ -6134,12 +6068,6 @@ fn studio_primitive_gallery_regenerates_exact_curves_text_and_closed_control_spl
     let document = ModelDocument::from_json(&request["model"].to_string()).unwrap();
     let model = PathBuf::from(directory.model(&document));
     let mut studio = serve::Studio::load(&model, Some("body".into())).unwrap();
-    assert_eq!(
-        studio
-            .handle("GET", "/sketch-studio-primitives.mjs", b"")
-            .status,
-        200
-    );
     let data = get(&mut studio, "/api/annotations?id=part").1;
     let scene = data["scenes"]
         .as_array()
@@ -6219,7 +6147,6 @@ fn studio_holes_preview_all_instances_and_apply_with_history_and_save() {
         let document = edge_finish_document();
         let model = PathBuf::from(directory.model(&document));
         let mut studio = serve::Studio::load(&model, Some("body".into())).unwrap();
-        assert_eq!(studio.handle("GET", "/solid-holes.mjs", b"").status, 200);
         let data = get(&mut studio, "/api/features").1;
         let state = get(&mut studio, "/api/state").1;
         let q = |v| json!({"literal":{"value":v,"dimension":"length","unit":"millimeter"}});
@@ -6492,12 +6419,6 @@ fn loft_end_constraints_preview_save_and_reject_unsatisfied_conditions() {
     let document = ModelDocument::from_json(&request["model"].to_string()).unwrap();
     let model = PathBuf::from(directory.model(&document));
     let mut studio = serve::Studio::load(&model, Some("body".into())).unwrap();
-    assert_eq!(
-        studio
-            .handle("GET", "/solid-loft-constraints.mjs", b"")
-            .status,
-        200
-    );
     let data = get(&mut studio, "/api/features").1;
     let state = get(&mut studio, "/api/state").1;
     let mut feature = data["features"]
@@ -6531,12 +6452,6 @@ fn loft_end_constraints_preview_save_and_reject_unsatisfied_conditions() {
         assert_eq!(tangent["detail"]["strength_mm"], 20.);
         assert_eq!(tangent["detail"]["direction"], json!([0., 0., 1.]));
     }
-    assert_eq!(
-        studio
-            .handle("GET", "/sketch-studio-loft-guides.mjs", b"")
-            .status,
-        200
-    );
     let expected = 20. * std::f64::consts::PI * (64. - 32. + 16. * 13. / 35.);
     assert!((preview["geometry"]["block"]["volume_mm3"].as_f64().unwrap() - expected).abs() < 1e-4);
     assert_eq!(get(&mut studio, "/api/state").1, state);
@@ -6753,12 +6668,6 @@ fn loft_correspondence_checks_every_variant_and_survives_history_and_save() {
     });
     let model = PathBuf::from(directory.model(&doc));
     let mut studio = serve::Studio::load(&model, Some("body".into())).unwrap();
-    assert_eq!(
-        studio
-            .handle("GET", "/solid-loft-correspondence.mjs", b"")
-            .status,
-        200
-    );
     let data = get(&mut studio, "/api/features").1;
     let state = get(&mut studio, "/api/state").1;
     let mut feature = data["features"]
@@ -6835,12 +6744,6 @@ fn loft_canvas_picks_snap_exact_corners_and_periodic_boundaries_without_editing_
         let mut studio = serve::Studio::load(&model, Some("body".into())).unwrap();
         let state = get(&mut studio, "/api/state").1;
         let gltf = studio.handle("GET", "/api/model.gltf", b"").body;
-        for path in [
-            "/sketch-studio-loft-seams.mjs",
-            "/sketch-studio-loft-pick.mjs",
-        ] {
-            assert_eq!(studio.handle("GET", path, b"").status, 200);
-        }
         let query = json!({"version":state["version"],"instance":"block","profile":profile});
         let response = studio.handle(
             "POST",
@@ -6959,10 +6862,6 @@ fn loft_partitions_pick_new_vertices_validate_all_variants_and_survive_save_and_
     });
     let model = PathBuf::from(directory.model(&document));
     let mut studio = serve::Studio::load(&model, Some("body".into())).unwrap();
-    assert_eq!(
-        studio.handle("GET", "/solid-loft-splits.mjs", b"").status,
-        200
-    );
     let data = get(&mut studio, "/api/features").1;
     let state = get(&mut studio, "/api/state").1;
     let feature = data["features"]
@@ -7357,7 +7256,6 @@ fn studio_shells_drafts_mirrors_and_patterns_preview_exact_solids() {
     let directory = Directory::new();
     let path = PathBuf::from(directory.model(&document));
     let mut studio = serve::Studio::load(&path, Some("block".into())).unwrap();
-    assert_eq!(studio.handle("GET", "/solid-tools.mjs", b"").status, 200);
     let (_, data) = get(&mut studio, "/api/features");
     let state = get(&mut studio, "/api/state").1;
     let facing = |x: f64, y: f64, z: f64| json!({"normal_aligned": {"direction": {"literal": {"x": scalar(x), "y": scalar(y), "z": scalar(z)}}, "minimum_dot": {"literal": scalar(0.999)}}});
@@ -7452,10 +7350,6 @@ fn studio_threads_holes_from_the_tap_catalog() {
     let directory = Directory::new();
     let path = PathBuf::from(directory.model(&document));
     let mut studio = serve::Studio::load(&path, Some("block".into())).unwrap();
-    assert_eq!(
-        studio.handle("GET", "/solid-hole-threads.mjs", b"").status,
-        200
-    );
     let (_, data) = get(&mut studio, "/api/features");
     // The catalog: 28 metric and 36 inch sizes; inch sizes name their
     // Unified series and standard designation.
@@ -7537,10 +7431,6 @@ fn studio_previews_sheet_metal_parts_with_linked_blanks() {
     let directory = Directory::new();
     let path = PathBuf::from(directory.model(&document));
     let mut studio = serve::Studio::load(&path, Some("block".into())).unwrap();
-    assert_eq!(
-        studio.handle("GET", "/solid-sheet-metal.mjs", b"").status,
-        200
-    );
     let (_, data) = get(&mut studio, "/api/features");
     let half = std::f64::consts::FRAC_PI_2;
     let sheet = |extra: serde_json::Value| {
@@ -7999,13 +7889,6 @@ fn studio_adds_a_fastened_joint_and_reports_its_screw() {
     let directory = Directory::new();
     let model = PathBuf::from(directory.model(&document));
     let mut studio = serve::Studio::load(&model, Some("lid".into())).unwrap();
-    for module in [
-        "/solid-joints.mjs",
-        "/solid-parts.mjs",
-        "/sketch-studio-templates.mjs",
-    ] {
-        assert_eq!(studio.handle("GET", module, b"").status, 200, "{module}");
-    }
     let (_, features) = get(&mut studio, "/api/features");
     // The panel's catalog: screw sizes and their standard lengths.
     assert_eq!(

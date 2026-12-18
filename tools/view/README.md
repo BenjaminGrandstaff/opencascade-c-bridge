@@ -2,7 +2,7 @@
 
 `occt-view` regenerates a saved model document and shows every part, named
 after its instance and colored by its material appearance: in OCCT's DRAW
-viewer, or with `--serve` in a browser page that also edits the family's
+viewer, or with OCCT Studio in a browser page that also edits the family's
 parameters and sketch definitions.
 
 ```sh
@@ -48,9 +48,14 @@ to wireframe.
 
 ## Browser viewer and parameter editing
 
+The browser viewer and sketch studio are maintained in
+[OCCT Studio](https://github.com/BenjaminGrandstaff/occt-studio).
+Clone that repository and use its launcher, or point `occt-view --serve` at its
+`web` directory. With no `--assets` argument, `--serve` runs the local model API.
+
 ```sh
 OCCT_BRIDGE_LIB_DIR="$PWD/build" LD_LIBRARY_PATH="$PWD/build" \
-  cargo run --manifest-path rust/occt-parametric/Cargo.toml --bin occt-view -- MODEL.json --serve
+  cargo run --manifest-path rust/occt-parametric/Cargo.toml --bin occt-view -- MODEL.json --serve --assets /path/to/occt-studio/web
 ```
 
 The command prints `http://127.0.0.1:8791/` (choose another port with
@@ -613,7 +618,7 @@ values 33 ms, the requirement report 2 ms, and an override edit with
 regeneration and assembly checks 0.74 s. Instances sharing a
 generated variant are tessellated once, so 10,000 pattern members export in
 about a quarter second. The renderer's tests run with
-`node --test --test-concurrency=1 rust/occt-parametric/src/bin/view/web/*.test.mjs`.
+`node --test --test-concurrency=1 web/*.test.mjs` in the OCCT Studio repository.
 One file at a time keeps the timed tests (label layout, the offset guide)
 from competing for the CPU; Node runs files in parallel by default.
 Annotation work is lazy and bounded per selected instance, with one cached
