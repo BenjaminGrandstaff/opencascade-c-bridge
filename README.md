@@ -792,47 +792,46 @@ git tag -a v0.1.0 -m "Release 0.1.0"
 git push origin main v0.1.0
 ```
 
-Another CMake project can then download and use it:
+Another CMake project can consume the same archive from GitHub Releases.
 
 ```cmake
-set(BINARIES "http://maven.localhost" CACHE STRING "Where packages are stored")
+set(BINARIES "https://github.com/BenjaminGrandstaff/opencascade-c-bridge/releases/download")
 
 include(FetchContent)
 FetchContent_Declare(
     occt_bridge
-    URL ${BINARIES}/releases/io/github/benjamingrandstaff/opencascade-c-bridge/0.1.0/opencascade-c-bridge-0.1.0-fc44-x86_64.tar.gz
-    URL_HASH SHA256=...   # add .sha256 to the address to get it
+    URL ${BINARIES}/v0.1.0/opencascade-c-bridge-0.1.0-fc44-x86_64.tar.gz
+    URL_HASH SHA256=...   # use the first field from the .sha256 asset
 )
 FetchContent_MakeAvailable(occt_bridge)
 find_package(OpenCascadeCBridge 0.1 REQUIRED PATHS ${occt_bridge_SOURCE_DIR} NO_DEFAULT_PATH)
 target_link_libraries(my_app PRIVATE OpenCascadeCBridge::occt_bridge)
 ```
 
-Leave out `URL_HASH` for a snapshot, since its contents change. An existing build folder
-keeps the snapshot it has; delete the folder to fetch a newer one.
-
 The package works on Fedora 44 for x86_64 and does not contain OCCT itself. Install the
 libraries it needs with:
 
 ```bash
 sudo dnf install opencascade-foundation opencascade-modeling opencascade-ocaf \
-  opencascade-visualization opencascade-draw freetype fontconfig
+  opencascade-visualization opencascade-draw freetype fontconfig liberation-sans-fonts
 ```
 
 ### Use the packaged model CLI
 
-Download and unpack the Fedora 44 snapshot from the configured Maven
-repository. The executable loads the bundled bridge library relative to its
-own location. With the OCCT runtime libraries installed, it needs neither
-Cargo nor a separate library path.
+Download the archive and SHA-256 checksum for Fedora 44 x86-64 from the
+[v0.1.0 GitHub release](https://github.com/BenjaminGrandstaff/opencascade-c-bridge/releases/tag/v0.1.0).
+The executable loads the bundled bridge library relative to its own
+location. With the OCCT runtime libraries installed, it needs neither Cargo
+nor a separate library path.
 
 ```sh
-repository=http://maven.localhost
-artifact=opencascade-c-bridge
-version=0.1.0-SNAPSHOT
-archive="$artifact-$version-fc44-x86_64.tar.gz"
-curl -fLO "$repository/snapshots/io/github/benjamingrandstaff/$artifact/$version/$archive"
+release=https://github.com/BenjaminGrandstaff/opencascade-c-bridge/releases/download/v0.1.0
+archive=opencascade-c-bridge-0.1.0-fc44-x86_64.tar.gz
+curl -fLO "$release/$archive"
+curl -fLO "$release/$archive.sha256"
+sha256sum -c "$archive.sha256"
 tar -xzf "$archive"
+./opencascade-c-bridge/bin/occt-model --capabilities
 ./opencascade-c-bridge/bin/occt-model - new-build < request.json
 ```
 
