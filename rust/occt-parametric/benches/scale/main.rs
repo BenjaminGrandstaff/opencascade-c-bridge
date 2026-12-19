@@ -412,10 +412,7 @@ fn block() -> FamilyDefinition {
 // ---- measurement and reporting
 
 fn failure(message: String) -> ModelError {
-    ModelError {
-        message,
-        diagnostics: Vec::new(),
-    }
+    ModelError::new(message)
 }
 
 fn timed(

@@ -236,6 +236,7 @@ fn boolean_diagnostics_name_the_input_at_fault() {
     let error = ModelError {
         message: "kernel error: cut operation failed".into(),
         diagnostics: vec![diagnostic(Some(1)), diagnostic(None), diagnostic(Some(1))],
+        selection_issue: None,
     }
     .locate_operands(["stock", "cutter"])
     .in_feature("pocket");

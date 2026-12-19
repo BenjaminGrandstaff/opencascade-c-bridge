@@ -71,8 +71,10 @@ To try a new supplier revision, use a guarded
 [`replace_feature` edit](../tools/model/README.md#edit-and-repair-loop)
 with the previous `step_solid` feature as `expected`. A geometric anchor
 with a tight tolerance can match an unchanged interface even if the rest of
-the part changed. A missed or ambiguous face selector names the failed edit
-in the regeneration report. The last accepted model is still available.
+the part changed. Add [reference checks](../tools/model/README.md#supplier-revision-reference-checks)
+to preview specific mounting faces, bore edges, and datums. Use that report
+to repair a missing or ambiguous reference before publishing the revision.
+The last accepted model remains available during repair.
 
 ## Other direct face edits
 

@@ -1,5 +1,8 @@
 use occt_bridge::{Session, Vec3};
-use occt_parametric::{VectorExpr, VectorQuantity};
+use occt_parametric::{
+    CollisionOptions, DrawingDefinition, InstanceGraphRegeneration, InstanceOutputRef, LengthUnit,
+    ModelDocument, Placement, VectorExpr, VectorQuantity,
+};
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -212,6 +215,7 @@ fn imported_step_mounting_face_rebuilds_and_reports_a_broken_reference() {
         "target": point(20.0, 15.0, 20.0),
         "maximum_distance": {"literal": {"value": 0.01, "dimension": "length", "unit": "millimeter"}}
     }});
+    model["family"]["references"] = json!([{"name":"mount", "target":{"faces":anchor}}]);
     model["family"]["features"]
         .as_array_mut()
         .unwrap()
@@ -310,5 +314,237 @@ fn imported_step_mounting_face_rebuilds_and_reports_a_broken_reference() {
         "{report}"
     );
     assert!(!rejected.exists());
+    let mut preview = edit(supplier_step(&source_path, 0.0, 19.0));
+    preview["reference_checks"] = json!([
+        {"kind":"named", "instance":"bracket", "output":"source", "name":"mount"},
+        {"kind":"named", "instance":"bracket", "output":"machined", "name":"mount"}
+    ]);
+    let (ok, report) = submit(
+        &["--preview-edit"],
+        &preview.to_string(),
+        &workspace.0.join("blocked-preview"),
+    );
+    assert!(ok, "{report}");
+    assert_eq!(report["reference_checks"][0]["status"], "missing");
+    assert_eq!(report["reference_checks"][1]["status"], "unavailable");
+    assert!(
+        report["reference_checks"][1]["message"]
+            .as_str()
+            .unwrap()
+            .contains("machined")
+    );
     assert_eq!(fs::read_to_string(saved_path).unwrap(), saved);
+}
+
+fn supplier_revision(path: &Path, split: bool) -> Value {
+    let session = Session::new().unwrap();
+    let housing = session
+        .create_box(Vec3::new(0.0, 0.0, 0.0), Vec3::new(40.0, 30.0, 20.0))
+        .unwrap();
+    let cutter = if split {
+        session.create_box(Vec3::new(18.0, -1.0, 18.0), Vec3::new(4.0, 32.0, 4.0))
+    } else {
+        session.create_cylinder(
+            Vec3::new(10.0, 15.0, -1.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            2.0,
+            22.0,
+        )
+    }
+    .unwrap();
+    session
+        .save_step(&session.cut(&housing, &cutter).unwrap(), path)
+        .unwrap();
+    json!({"id":"source","operation":{"step_solid":{"step":fs::read_to_string(path).unwrap()}}})
+}
+
+fn length(value: f64) -> Value {
+    json!({"value": value, "dimension": "length", "unit": "millimeter"})
+}
+
+#[test]
+fn repaired_supplier_revision_rebuilds_both_configurations_with_clearance_and_bom() {
+    let workspace = Workspace::new();
+    let old = supplier_revision(&workspace.0.join("old.step"), false);
+    let revised = supplier_revision(&workspace.0.join("revised.step"), true);
+    let ruler = |axis, extremum| {
+        json!({"at_extreme": {
+            "axis": axis, "extremum": extremum, "tolerance": {"literal": length(1e-6)}
+        }})
+    };
+    let mount = json!({"name":"mount", "target":{"faces":ruler("z", "maximum")}});
+    let bore = json!({"name":"bore", "target":{"edges":{"circular_radius":{
+        "minimum":{"literal":length(1.999)}, "maximum":{"literal":length(2.001)}
+    }}}});
+    let place = |id, family, z| {
+        json!({"base":{
+            "id":id, "family":family, "overrides":{},
+            "placement":Placement::translated(VectorQuantity::lengths(0.0, 0.0, z, LengthUnit::Millimeter)),
+            "provenance":"test"
+        }})
+    };
+    let family = |id, output, height| {
+        json!({
+            "id":id, "version":1, "parameters":[], "requirements":[],
+            "features":[{"id":output,"operation":{"box":{"origin":point(0.0,0.0,0.0),"size":point(40.0,30.0,height)}}}]
+        })
+    };
+    let housing = json!({"instance":"housing", "output":"source"});
+    let outputs = |cover: &str, spacer: bool| {
+        let mut result = vec![housing.clone(), json!({"instance":cover,"output":"cover"})];
+        if spacer {
+            result.push(json!({"instance":"spacer","output":"spacer"}));
+        }
+        result
+    };
+    let mut model = json!({
+        "schema_version":occt_parametric::CURRENT_SCHEMA_VERSION,
+        "family":{
+            "id":"housing","version":1,"parameters":[],"requirements":[],"features":[old],
+            "references":[mount, bore, {"name":"side","target":{"faces":ruler("x","minimum")}}],
+            "datums":[{"id":"mount-plane","kind":{"face_plane":{
+                "input":"source","face":{"named":"mount"},"distance":{"literal":length(0.0)}
+            }}}]
+        },
+        "additional_families":[family("cover","cover",2.0),family("spacer","spacer",1.0)],
+        "instances":[place("housing",None::<&str>,0.0), place("low",Some("cover"),25.0),
+                     place("high",Some("cover"),29.0), place("spacer",Some("spacer"),23.0)],
+        "assembly":{
+            "active_configuration":"compact",
+            "configurations":[{"id":"compact","suppressed":["high","spacer"]},{"id":"tall","suppressed":["low"]}],
+            "requirements":[{
+                "id":"cover-clearance","version":1,"kind":"assembly","priority":"required",
+                "statement":"cover clears the supplier housing","provenance":"test",
+                "rule":{"minimum_clearance":{"first":{"explicit":[housing]},
+                    "second":{"all_with_output":"cover"},"minimum":length(4.0)}}
+            }]
+        }
+    });
+    let initial = workspace.0.join("initial");
+    let build = |model: &Value, selected: Vec<Value>| {
+        json!({
+            "schema":"occb-model-request-v1","model":model,"outputs":selected,"step":false,"preview":false
+        })
+    };
+    let (ok, report) = submit(
+        &[],
+        &build(&model, outputs("low", false)).to_string(),
+        &initial,
+    );
+    assert!(ok, "{report}");
+    let accepted = initial.join("model.json");
+    let accepted_bytes = fs::read(&accepted).unwrap();
+    model = serde_json::from_slice(&accepted_bytes).unwrap();
+
+    let check = |name, count| {
+        json!({
+            "kind":"named","instance":"housing","output":"source","name":name,"expected_count":count
+        })
+    };
+    let mut update = json!({
+        "schema":"occb-model-edit-v1","model":model,"outputs":outputs("low", false),"step":false,"preview":false,
+        "changes":[{"action":"replace_feature","family":"housing","expected":old,"feature":revised}],
+        "reference_checks":[check("side",1),check("mount",1),check("bore",2),
+            {"kind":"datum","instance":"housing","name":"mount-plane"}],
+        "revision":{"id":"supplier-change","author":"test","recorded_at":"2026-12-18","message":"Supplier revised housing"}
+    });
+    let preview = workspace.0.join("preview");
+    let (ok, report) = submit(&["--preview-edit"], &update.to_string(), &preview);
+    assert!(ok, "{report}");
+    assert_eq!(report["reference_checks_passed"], false);
+    let statuses: Vec<_> = report["reference_checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["status"].as_str().unwrap())
+        .collect();
+    assert_eq!(statuses, ["resolved", "ambiguous", "missing", "ambiguous"]);
+    let rejected = workspace.0.join("rejected");
+    let (ok, report) = submit(&["--edit"], &update.to_string(), &rejected);
+    assert!(!ok, "{report}");
+    assert_eq!(report["stage"], "references");
+    assert_eq!(report["reference_checks_passed"], false);
+    assert!(!rejected.exists());
+    assert_eq!(fs::read(&accepted).unwrap(), accepted_bytes);
+
+    update["changes"].as_array_mut().unwrap().extend([
+        json!({"action":"replace_reference","family":"housing","expected":mount,
+        "reference":{"name":"mount","target":{"faces":{"nearest_center":{
+            "target":point(9.0,15.0,20.0),"maximum_distance":{"literal":length(0.01)}
+        }}}}}),
+        json!({"action":"remove_reference","family":"housing","expected":bore}),
+    ]);
+    update["reference_checks"].as_array_mut().unwrap().remove(2);
+    let repaired = workspace.0.join("repaired");
+    let (ok, report) = submit(&["--edit"], &update.to_string(), &repaired);
+    assert!(ok, "{report}");
+    assert_eq!(report["reference_checks_passed"], true);
+    let origin = &report["reference_checks"][2]["geometry"]["origin_mm"];
+    assert!((origin[0].as_f64().unwrap() - 9.0).abs() < 1e-6, "{report}");
+
+    let mut saved =
+        ModelDocument::from_json(&fs::read_to_string(repaired.join("model.json")).unwrap())
+            .unwrap();
+    let position = VectorQuantity::lengths(0.0, 0.0, 0.0, LengthUnit::Millimeter);
+    let drawing: DrawingDefinition = serde_json::from_value(json!({
+        "id":"assembly-bom","title":"Supplier assembly","paper_size_mm":[210.0,297.0],
+        "parts_list":{"position_mm":[25.0,180.0]},
+        "views":[{"id":"front","outputs":[housing,{"instance":"low","output":"cover"},
+            {"instance":"high","output":"cover"},{"instance":"spacer","output":"spacer"}],
+            "origin":position,"direction":VectorQuantity::scalars(0.0,0.0,1.0),
+            "x_axis":VectorQuantity::scalars(1.0,0.0,0.0),"paper_origin_mm":[20.0,20.0],
+            "scale":1.0,"show_hidden":false}]
+    }))
+    .unwrap();
+    let session = Session::new().unwrap();
+    for (configuration, cover, has_spacer, gap) in
+        [("compact", "low", false, 5.0), ("tall", "high", true, 9.0)]
+    {
+        saved.assembly.active_configuration = Some(configuration.into());
+        let saved_json = serde_json::to_value(&saved).unwrap();
+        let (ok, report) = submit(
+            &[],
+            &build(&saved_json, outputs(cover, has_spacer)).to_string(),
+            &workspace.0.join(configuration),
+        );
+        assert!(ok, "{report}");
+        assert!(
+            report["verification"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|row| row["requirement"] == "cover-clearance" && row["status"] == "passed"),
+            "{report}"
+        );
+        let mut graph = saved.instance_graph().unwrap();
+        let generation = graph.regenerate_all(&session).unwrap();
+        let clearance = generation
+            .check_pair(
+                &session,
+                &InstanceOutputRef {
+                    instance: "housing".into(),
+                    output: "source".into(),
+                },
+                &InstanceOutputRef {
+                    instance: cover.into(),
+                    output: "cover".into(),
+                },
+                CollisionOptions::default(),
+            )
+            .unwrap();
+        assert!((clearance.separation_mm - gap).abs() < 1e-6);
+        let bom = drawing.parts_list_items(&graph).unwrap();
+        let expected = if has_spacer {
+            vec!["housing", "cover", "spacer"]
+        } else {
+            vec!["housing", "cover"]
+        };
+        assert_eq!(
+            bom.iter()
+                .map(|entry| entry.family.as_str())
+                .collect::<Vec<_>>(),
+            expected
+        );
+        assert!(bom.iter().all(|entry| entry.quantity == 1));
+    }
 }

@@ -595,7 +595,10 @@ pub(crate) fn compose_shape_sets<'session>(
         }
     };
     if result.is_empty() {
-        return Err(ModelError::new("selector composition found no matches"));
+        return Err(ModelError::selection(
+            SelectionIssue::Missing,
+            "selector composition found no matches",
+        ));
     }
     Ok(result)
 }

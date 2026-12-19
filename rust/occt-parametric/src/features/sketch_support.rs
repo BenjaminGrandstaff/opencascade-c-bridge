@@ -24,10 +24,18 @@ impl PlaneFaces for GeneratedFaces<'_, '_> {
             self.definitions,
         )?;
         if faces.len() != 1 {
-            return Err(ModelError::new(format!(
-                "datum plane face on '{input}' must select exactly one face (selected {})",
-                faces.len()
-            )));
+            let issue = if faces.is_empty() {
+                SelectionIssue::Missing
+            } else {
+                SelectionIssue::Ambiguous
+            };
+            return Err(ModelError::selection(
+                issue,
+                format!(
+                    "datum plane face on '{input}' must select exactly one face (selected {})",
+                    faces.len()
+                ),
+            ));
         }
         if !self.session.face_is_planar(&faces[0])? {
             return Err(ModelError::new("datum plane face must be planar"));

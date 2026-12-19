@@ -247,6 +247,19 @@ fn run(args: &[OsString]) -> Result<Value, Failure> {
     let request: Request = serde_json::from_value(raw).map_err(|e| failure("request", e))?;
     build(request, destination)
 }
+fn apply_parameter_edits(graph: &mut InstanceGraph<'_>, edits: &[Edit]) -> Result<(), Failure> {
+    let mut seen = HashSet::new();
+    for edit in edits {
+        if !seen.insert((&edit.instance, &edit.parameter)) {
+            return Err(failure("edits", "duplicate instance/parameter edit"));
+        }
+        graph
+            .set_override(&edit.instance, &edit.parameter, edit.value.clone())
+            .map_err(|error| model_failure("edits", error))?;
+    }
+    Ok(())
+}
+
 fn build(request: Request, destination: &Path) -> Result<Value, Failure> {
     build_internal(request, destination, true)
 }
@@ -294,15 +307,7 @@ fn build_internal(
     let mut graph = document
         .instance_graph()
         .map_err(|e| model_failure("validation", e))?;
-    let mut edits = HashSet::new();
-    for edit in &request.edits {
-        if !edits.insert((&edit.instance, &edit.parameter)) {
-            return Err(failure("edits", "duplicate instance/parameter edit"));
-        }
-        graph
-            .set_override(&edit.instance, &edit.parameter, edit.value.clone())
-            .map_err(|e| model_failure("edits", e))?;
-    }
+    apply_parameter_edits(&mut graph, &request.edits)?;
     let session = Session::new().map_err(|e| failure("kernel", e))?;
     // Required failures are reported with the whole table below rather than
     // stopping at the first failing instance.

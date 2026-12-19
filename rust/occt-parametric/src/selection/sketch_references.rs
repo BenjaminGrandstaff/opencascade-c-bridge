@@ -65,9 +65,10 @@ pub(super) fn curve<'a>(
         sketch.resolved_frame(parameters, plane)?,
     )?;
     let source = library.curves.get(entity).ok_or_else(|| {
-        ModelError::new(format!(
-            "lost sketch curve reference '{entity}': name no longer exists"
-        ))
+        ModelError::selection(
+            SelectionIssue::Missing,
+            format!("lost sketch curve reference '{entity}': name no longer exists"),
+        )
     })?;
     let mut selected = Vec::new();
     let mut covered = 0.;
@@ -88,9 +89,10 @@ pub(super) fn curve<'a>(
         }
     }
     if selected.is_empty() {
-        return Err(ModelError::new(format!(
-            "lost sketch curve reference '{entity}': no surviving boundary"
-        )));
+        return Err(ModelError::selection(
+            SelectionIssue::Missing,
+            format!("lost sketch curve reference '{entity}': no surviving boundary"),
+        ));
     }
     if require_complete {
         let length = session
@@ -134,9 +136,10 @@ pub(super) fn region<'a>(
     let (origin, x, y) = sketch.resolved_frame(parameters, plane)?;
     let point = |id: &str| -> Result<Vec3, ModelError> {
         let p = solution.points.get(id).ok_or_else(|| {
-            ModelError::new(format!(
-                "lost sketch region reference: unknown point '{id}'"
-            ))
+            ModelError::selection(
+                SelectionIssue::Missing,
+                format!("lost sketch region reference: unknown point '{id}'"),
+            )
         })?;
         Ok(add(origin, add(scale(x, p.x), scale(y, p.y))))
     };
@@ -149,22 +152,29 @@ pub(super) fn region<'a>(
             match session.planar_face_point_state(face, p)? {
                 occt_bridge::FacePointState::Inside => matches.push(i),
                 occt_bridge::FacePointState::Boundary => {
-                    return Err(ModelError::new(format!(
-                        "ambiguous sketch region reference: witness '{id}' lies on a boundary"
-                    )));
+                    return Err(ModelError::selection(
+                        SelectionIssue::Ambiguous,
+                        format!(
+                            "ambiguous sketch region reference: witness '{id}' lies on a boundary"
+                        ),
+                    ));
                 }
                 occt_bridge::FacePointState::Outside => {}
             }
         }
         if matches.is_empty() {
-            return Err(ModelError::new(format!(
-                "lost sketch region reference: witness '{id}' is outside material"
-            )));
+            return Err(ModelError::selection(
+                SelectionIssue::Missing,
+                format!("lost sketch region reference: witness '{id}' is outside material"),
+            ));
         }
         if matches.len() != 1 {
-            return Err(ModelError::new(format!(
-                "ambiguous sketch region reference: witness '{id}' lies in multiple regions"
-            )));
+            return Err(ModelError::selection(
+                SelectionIssue::Ambiguous,
+                format!(
+                    "ambiguous sketch region reference: witness '{id}' lies in multiple regions"
+                ),
+            ));
         }
         if selected.is_some_and(|i| i != matches[0]) {
             return Err(ModelError::new(
@@ -178,9 +188,12 @@ pub(super) fn region<'a>(
         if session.planar_face_point_state(&faces[index], point(id)?)?
             != occt_bridge::FacePointState::Outside
         {
-            return Err(ModelError::new(format!(
-                "merged or ambiguous sketch region reference: excluded point '{id}' now touches selected material"
-            )));
+            return Err(ModelError::selection(
+                SelectionIssue::Ambiguous,
+                format!(
+                    "merged or ambiguous sketch region reference: excluded point '{id}' now touches selected material"
+                ),
+            ));
         }
     }
     Ok(faces

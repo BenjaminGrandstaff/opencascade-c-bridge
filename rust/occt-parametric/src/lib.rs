@@ -69,7 +69,7 @@ pub use mesh::TaggedSurfaceMeshExport;
 pub use occt_parametric_core::drawing::dimensions::{
     JointCalloutReference, JointCallouts, joint_callout_references,
 };
-pub use regeneration::PartInstanceRegeneration;
+pub use regeneration::{PartInstanceRegeneration, partial_geometry};
 pub use selection::PartInstanceSelection;
 pub(crate) use sheet_metal::SheetMetalDefinitionUnfoldingInternal;
 pub use sketch::SketchDefinitionChecks;

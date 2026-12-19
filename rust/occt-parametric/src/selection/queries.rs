@@ -32,7 +32,10 @@ pub(crate) fn select_longest_edges<'session>(
         }
     }
     if candidates.is_empty() {
-        return Err(ModelError::new("longest-edge selector found no candidates"));
+        return Err(ModelError::selection(
+            SelectionIssue::Missing,
+            "longest-edge selector found no candidates",
+        ));
     }
     candidates.sort_by(|left, right| right.1.total_cmp(&left.1));
     let threshold = candidates[0].1 * (1.0 - relative_tolerance);
@@ -42,9 +45,10 @@ pub(crate) fn select_longest_edges<'session>(
     if !allow_ties && candidates.len() > 1 {
         let count = candidates.len();
         cleanup_shapes(session, candidates.into_iter().map(|item| item.0));
-        return Err(ModelError::new(format!(
-            "longest-edge selector is ambiguous across {count} edges"
-        )));
+        return Err(ModelError::selection(
+            SelectionIssue::Ambiguous,
+            format!("longest-edge selector is ambiguous across {count} edges"),
+        ));
     }
     Ok(candidates.into_iter().map(|item| item.0).collect())
 }
@@ -75,7 +79,8 @@ pub(crate) fn select_circular_edges_by_radius<'session>(
         }
     }
     if selected.is_empty() {
-        return Err(ModelError::new(
+        return Err(ModelError::selection(
+            SelectionIssue::Missing,
             "circular-edge radius selector found no matches",
         ));
     }
@@ -136,7 +141,10 @@ pub(crate) fn filter_edges<'session>(
         }
     }
     if selected.is_empty() {
-        return Err(ModelError::new(no_match_message));
+        return Err(ModelError::selection(
+            SelectionIssue::Missing,
+            no_match_message,
+        ));
     }
     Ok(selected)
 }
@@ -293,7 +301,10 @@ pub(crate) fn select_largest_faces<'session>(
         }
     }
     if candidates.is_empty() {
-        return Err(ModelError::new("largest-face selector found no candidates"));
+        return Err(ModelError::selection(
+            SelectionIssue::Missing,
+            "largest-face selector found no candidates",
+        ));
     }
     candidates.sort_by(|left, right| right.1.total_cmp(&left.1));
     let threshold = candidates[0].1 * (1.0 - relative_tolerance);
@@ -303,9 +314,10 @@ pub(crate) fn select_largest_faces<'session>(
     if !allow_ties && candidates.len() > 1 {
         let count = candidates.len();
         cleanup_shapes(session, candidates.into_iter().map(|item| item.0));
-        return Err(ModelError::new(format!(
-            "largest-face selector is ambiguous across {count} faces"
-        )));
+        return Err(ModelError::selection(
+            SelectionIssue::Ambiguous,
+            format!("largest-face selector is ambiguous across {count} faces"),
+        ));
     }
     Ok(candidates.into_iter().map(|item| item.0).collect())
 }
@@ -348,7 +360,8 @@ pub(crate) fn select_faces_by_normal<'session>(
         }
     }
     if selected.is_empty() {
-        return Err(ModelError::new(
+        return Err(ModelError::selection(
+            SelectionIssue::Missing,
             "face orientation selector found no matches",
         ));
     }
@@ -404,7 +417,10 @@ pub(crate) fn select_faces_adjacent_to_edges<'session>(
     }
     cleanup_shapes(session, edges);
     if selected.is_empty() {
-        return Err(ModelError::new("face adjacency selector found no matches"));
+        return Err(ModelError::selection(
+            SelectionIssue::Missing,
+            "face adjacency selector found no matches",
+        ));
     }
     Ok(selected)
 }
@@ -456,7 +472,10 @@ pub(crate) fn select_faces_tangent_to_faces<'session>(
     }
     cleanup_shapes(session, sources);
     if selected.is_empty() {
-        return Err(ModelError::new("face tangency selector found no matches"));
+        return Err(ModelError::selection(
+            SelectionIssue::Missing,
+            "face tangency selector found no matches",
+        ));
     }
     Ok(selected)
 }
@@ -481,9 +500,10 @@ pub(crate) fn generated_faces_from_edges<'session>(
             }
         }
         if faces.len() == before {
-            return Err(ModelError::new(format!(
-                "edge history selector from '{source_feature}' resolved to no faces"
-            )));
+            return Err(ModelError::selection(
+                SelectionIssue::Missing,
+                format!("edge history selector from '{source_feature}' resolved to no faces"),
+            ));
         }
     }
     compose_shape_sets(session, vec![faces], ShapeSetOperation::Union)
@@ -510,9 +530,10 @@ pub(crate) fn resolve_history<'session>(
         if count == 0 {
             cleanup_shapes(session, resolved);
             cleanup_shapes(session, sources);
-            return Err(ModelError::new(format!(
-                "history selector from '{source_feature}' resolved to no {kind}"
-            )));
+            return Err(ModelError::selection(
+                SelectionIssue::Missing,
+                format!("history selector from '{source_feature}' resolved to no {kind}"),
+            ));
         }
         for index in 0..count {
             match session.history(result, source, relation, index) {
@@ -555,25 +576,30 @@ pub(crate) fn select_nearest_center<'session>(
         .enumerate()
         .collect();
     if candidates.is_empty() {
-        return Err(ModelError::new(format!(
-            "{kind} selector found no candidates"
-        )));
+        return Err(ModelError::selection(
+            SelectionIssue::Missing,
+            format!("{kind} selector found no candidates"),
+        ));
     }
     candidates.sort_by(|left, right| left.1.total_cmp(&right.1));
     let best_distance = candidates[0].1;
     if best_distance > maximum_distance {
-        return Err(ModelError::new(format!(
-            "nearest {kind} is {best_distance} mm away, beyond the {maximum_distance} mm limit"
-        )));
+        return Err(ModelError::selection(
+            SelectionIssue::Missing,
+            format!(
+                "nearest {kind} is {best_distance} mm away, beyond the {maximum_distance} mm limit"
+            ),
+        ));
     }
     let ambiguity_tolerance = 1e-9_f64.max(best_distance.abs() * 1e-12);
     if candidates
         .get(1)
         .is_some_and(|candidate| (candidate.1 - best_distance).abs() <= ambiguity_tolerance)
     {
-        return Err(ModelError::new(format!(
-            "nearest-{kind} selector is ambiguous at distance {best_distance} mm"
-        )));
+        return Err(ModelError::selection(
+            SelectionIssue::Ambiguous,
+            format!("nearest-{kind} selector is ambiguous at distance {best_distance} mm"),
+        ));
     }
     Ok(session.subshape(shape, shape_type, candidates[0].0)?)
 }
@@ -618,9 +644,10 @@ pub(crate) fn select_at_extreme<'session>(
         }
     }
     if selected.is_empty() {
-        return Err(ModelError::new(format!(
-            "{kind} extremum selector found no matches"
-        )));
+        return Err(ModelError::selection(
+            SelectionIssue::Missing,
+            format!("{kind} extremum selector found no matches"),
+        ));
     }
     Ok(selected)
 }
@@ -739,9 +766,10 @@ pub(crate) fn follow_forward<'session>(
     let current = selected.remove(target).unwrap_or_default();
     if current.is_empty() {
         let step = removed_by.get(target).copied().unwrap_or(target);
-        return Err(ModelError::new(format!(
-            "persistent {noun} from '{origin}' were removed by feature '{step}'"
-        )));
+        return Err(ModelError::selection(
+            SelectionIssue::Missing,
+            format!("persistent {noun} from '{origin}' were removed by feature '{step}'"),
+        ));
     }
     Ok(current)
 }

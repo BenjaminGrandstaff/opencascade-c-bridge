@@ -252,6 +252,42 @@ MCP `occt_export_drawings`. MCP also exposes measurement inspection, motion,
 balance, linkage branch search and semantic document merge; see the
 [command workflow](MCP.md#drawing-inspection-and-mechanism-workflow).
 
+### Supplier revision reference checks
+
+Include `reference_checks` in a guarded edit request to check the interfaces
+that must survive a revised STEP source. Choose the instance and feature output
+for a named face or edge selector. For a datum, choose the instance and datum ID.
+For example, these checks target the `source` output of an imported housing.
+
+```json
+{
+  "reference_checks": [
+    {"kind": "named", "instance": "housing", "output": "source", "name": "mounting-face"},
+    {"kind": "named", "instance": "housing", "output": "source", "name": "bore-rims", "expected_count": 2},
+    {"kind": "datum", "instance": "housing", "name": "mounting-plane"}
+  ]
+}
+```
+
+With `--preview-edit`, the report lists `reference_checks` in request order.
+A row can be `resolved`, `missing`, `ambiguous`, or `unavailable`. Named
+checks default to one match and may specify the expected count for a group of
+faces or edges. Resolved datums include their family-local geometry. An
+unavailable row explains why the requested geometry could not be checked.
+Check the imported `source` output to diagnose references when downstream
+features fail. A preview with failed reference checks still writes its
+diagnostic report and skips optional PNG rendering.
+
+`--edit` requires every supplied check to resolve before publishing a build.
+When any check fails, its error report carries the same rows at stage
+`references`. Use a guarded `replace_reference` or `replace_datum` change
+to repair the failed interface, then retry against the last accepted model.
+A passing reference table verifies the specified interfaces. Publishing still
+requires successful regeneration and engineering checks. Each request checks
+the model's active configuration and accepts up to 256 reference checks.
+The same field is available in the MCP tools `occt_preview_edit_build`
+and `occt_edit_build`.
+
 ## Checks and scale
 
 The command tests cover bracket creation, spacing edits, failed-wall rejection,

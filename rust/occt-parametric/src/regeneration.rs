@@ -154,6 +154,29 @@ pub struct DiagnosticGeneration<'session> {
     pub generated: GeneratedResult<'session>,
     pub verification_errors: Vec<(String, ModelError)>,
 }
+
+/// Geometry accumulated before the first failing feature, for checking
+/// upstream references even when a dependent feature cannot regenerate.
+/// The returned geometry has not been accepted or checked against requirements.
+pub fn partial_geometry<'session>(
+    part: &PartInstance<'_>,
+    session: &'session Session,
+) -> Result<(GeneratedResult<'session>, Option<ModelError>), ModelError> {
+    validate_definition(part.definition)?;
+    let parameters = part.resolved_parameters()?;
+    let mut build = FeatureBuild::default();
+    let error = build.run(session, part.definition, &parameters, None).err();
+    Ok((
+        GeneratedResult {
+            shapes: build.shapes,
+            feature_signatures: build.feature_signatures,
+            face_colors: build.face_colors,
+            verification: vec![],
+            regeneration: build.regeneration,
+        },
+        error,
+    ))
+}
 pub trait PartInstanceRegeneration {
     /// Generate a local diagnostic snapshot even when required checks fail.
     /// Geometry creation still validates results. Verification errors remain

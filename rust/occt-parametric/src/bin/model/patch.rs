@@ -1,6 +1,8 @@
 //! Guarded edits by family/entity identity, followed by verified generation.
 use super::*;
 use std::collections::HashMap;
+#[path = "patch/references.rs"]
+mod references;
 #[path = "patch/sketch.rs"]
 pub(super) mod sketch;
 
@@ -14,6 +16,10 @@ pub struct PatchRequest {
     #[serde(default)]
     edits: Vec<Edit>,
     revision: RevisionMetadata,
+    /// Interface checks required before publishing this edit.
+    #[serde(default)]
+    #[schemars(length(max = references::MAX_CHECKS))]
+    reference_checks: Vec<references::ReferenceCheck>,
     #[serde(default)]
     source: Option<Source>,
     #[serde(default = "yes")]
@@ -221,6 +227,12 @@ fn edit(request: PatchRequest, destination: &Path, preview: bool) -> Result<Valu
             "expected occb-model-edit-v1 with 1..10000 changes and/or parameter edits",
         ));
     }
+    if request.reference_checks.len() > references::MAX_CHECKS {
+        return Err(failure(
+            "request",
+            "at most 256 reference checks are supported",
+        ));
+    }
     if let Some(source) = &request.source {
         let hex = |s: &str, n| {
             s.len() == n
@@ -276,26 +288,31 @@ fn edit(request: PatchRequest, destination: &Path, preview: bool) -> Result<Valu
         {
             return Err(failure("request", "select at most one output per instance"));
         }
-        let mut graph = edited
-            .instance_graph()
-            .map_err(|e| model_failure("validation", e))?;
-        let mut seen = HashSet::new();
-        for edit in &request.edits {
-            if !seen.insert((&edit.instance, &edit.parameter)) {
-                return Err(failure("edits", "duplicate instance/parameter edit"));
-            }
-            graph
-                .set_override(&edit.instance, &edit.parameter, edit.value.clone())
-                .map_err(|e| model_failure("edits", e))?;
-        }
         if let Some(renders) = &request.renders {
             renders
                 .validate(request.outputs.len())
                 .map_err(|e| failure("request", e))?;
         }
-        let refreshed = ModelDocument::from_graph(&graph);
-        edited.instances = refreshed.instances;
-        edited.patterns = refreshed.patterns;
+    }
+    let checks = if preview || !request.reference_checks.is_empty() {
+        let mut graph = edited
+            .instance_graph()
+            .map_err(|e| model_failure("validation", e))?;
+        apply_parameter_edits(&mut graph, &request.edits)?;
+        let checks = references::evaluate(&graph, &request.reference_checks)?;
+        if preview {
+            let refreshed = ModelDocument::from_graph(&graph);
+            edited.instances = refreshed.instances;
+            edited.patterns = refreshed.patterns;
+        } else if !checks.passed {
+            return Err(checks.rejection());
+        }
+        Some(checks)
+    } else {
+        None
+    };
+    if preview {
+        let checks = checks.as_ref().expect("preview checks were evaluated");
         let mut report = visualize::write(
             &edited,
             &request.outputs,
@@ -303,12 +320,16 @@ fn edit(request: PatchRequest, destination: &Path, preview: bool) -> Result<Valu
             &visualize::ViewOptions::default(),
             destination,
             true,
-        )?;
+        )
+        .map_err(|error| checks.attach_failure(error))?;
+        checks.attach(&mut report);
         report["status"] = json!("previewed");
         report["feature_states"] = report::feature_states(&edited);
         report["accepted"] = json!(false);
         report["source"] = json!(request.source);
-        if let Some(options) = &request.renders {
+        if let Some(options) = &request.renders
+            && checks.passed
+        {
             // The candidate is regenerated once more for its renders; the
             // accepted build stays untouched either way.
             let rendered = (|| {
@@ -333,7 +354,7 @@ fn edit(request: PatchRequest, destination: &Path, preview: bool) -> Result<Valu
             if rendered.is_err() {
                 let _ = fs::remove_dir_all(destination);
             }
-            rendered?;
+            rendered.map_err(|error| checks.attach_failure(error))?;
         }
         let publication = fs::write(
             destination.join("report.json"),
@@ -346,7 +367,7 @@ fn edit(request: PatchRequest, destination: &Path, preview: bool) -> Result<Valu
         publication?;
         return Ok(report);
     }
-    let mut report = build_internal(
+    let built = build_internal(
         Request {
             schema: "occb-model-request-v1".into(),
             model: edited,
@@ -361,7 +382,14 @@ fn edit(request: PatchRequest, destination: &Path, preview: bool) -> Result<Valu
         },
         destination,
         false,
-    )?;
+    );
+    let mut report = built.map_err(|error| match &checks {
+        Some(checks) => checks.attach_failure(error),
+        None => error,
+    })?;
+    if let Some(checks) = &checks {
+        checks.attach(&mut report);
+    }
     let finish = (|| {
         let mut saved = ModelDocument::from_json(
             &fs::read_to_string(destination.join("model.json"))

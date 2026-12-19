@@ -8,6 +8,15 @@ pub struct ModelError {
     /// Structured causes of a kernel failure, located in the model; empty
     /// for failures the kernel did not explain.
     pub diagnostics: Vec<FeatureDiagnostic>,
+    /// Set when a semantic selection is missing or ambiguous.
+    pub selection_issue: Option<SelectionIssue>,
+}
+
+/// Why a semantic selector could not resolve to its intended geometry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SelectionIssue {
+    Missing,
+    Ambiguous,
 }
 
 /// What OCCT reported about a failed feature, located by the feature's own
@@ -49,6 +58,14 @@ impl ModelError {
         Self {
             message: message.into(),
             diagnostics: Vec::new(),
+            selection_issue: None,
+        }
+    }
+
+    pub fn selection(issue: SelectionIssue, message: impl Into<String>) -> Self {
+        Self {
+            selection_issue: Some(issue),
+            ..Self::new(message)
         }
     }
 
@@ -135,6 +152,7 @@ impl From<BridgeError> for ModelError {
     fn from(error: BridgeError) -> Self {
         Self {
             message: error.to_string(),
+            selection_issue: None,
             diagnostics: error
                 .diagnostics
                 .into_iter()
