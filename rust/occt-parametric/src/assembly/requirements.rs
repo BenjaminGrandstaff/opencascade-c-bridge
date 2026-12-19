@@ -17,6 +17,7 @@ pub(crate) trait InstanceGraphRequirementsInternal<'definition> {
         session: &Session,
         generation: &GraphRegeneration<'_>,
         requirement: &AssemblyRequirement,
+        datums: &mut AssemblyDatums<'_>,
     ) -> Result<VerificationResult, ModelError>;
 
     fn verify_no_interference(
@@ -47,9 +48,10 @@ impl<'definition> InstanceGraphRequirementsInternal<'definition> for InstanceGra
     ) -> Result<Vec<VerificationResult>, ModelError> {
         let mut verification = Vec::with_capacity(self.assembly.requirements.len());
         let mut required_failures = Vec::new();
+        let mut datums = AssemblyDatums::new(session);
         for requirement in &self.assembly.requirements {
             let result = self
-                .verify_assembly_requirement(session, generation, requirement)
+                .verify_assembly_requirement(session, generation, requirement, &mut datums)
                 .map_err(|error| {
                     ModelError::new(format!(
                         "assembly requirement '{}': {}",
@@ -77,6 +79,7 @@ impl<'definition> InstanceGraphRequirementsInternal<'definition> for InstanceGra
         session: &Session,
         generation: &GraphRegeneration<'_>,
         requirement: &AssemblyRequirement,
+        datums: &mut AssemblyDatums<'_>,
     ) -> Result<VerificationResult, ModelError> {
         let id = requirement.id.as_str();
         Ok(match &requirement.rule {
@@ -125,10 +128,8 @@ impl<'definition> InstanceGraphRequirementsInternal<'definition> for InstanceGra
                 let maximum = maximum
                     .map(|value| clearance_value(value, "maximum"))
                     .transpose()?;
-                let (clearance, angular) = separation(
-                    self.datum(&first.instance, &first.datum)?,
-                    self.datum(&second.instance, &second.datum)?,
-                )?;
+                let (clearance, angular) =
+                    separation(datums.placed(self, first)?, datums.placed(self, second)?)?;
                 let parallel =
                     angular.is_none_or(|angle| angle <= self.assembly.tolerances.angular_radians);
                 let passed = parallel
@@ -161,7 +162,7 @@ impl<'definition> InstanceGraphRequirementsInternal<'definition> for InstanceGra
                     .ok_or_else(|| {
                         ModelError::new(format!("unknown relationship '{relationship}'"))
                     })?;
-                let check = self.check_relationship(relationship)?;
+                let check = datums.check(self, relationship)?;
                 VerificationResult::exact(
                     id,
                     check.satisfied,

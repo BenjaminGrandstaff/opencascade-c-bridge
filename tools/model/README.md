@@ -345,6 +345,61 @@ request can specify up to 16 distinct configurations and 256 reference
 evaluations across them.
 The CLI and the MCP edit tools use the same request field.
 
+### Edit placements and mates
+
+Use `replace_placement` to set an instance's local placement, guarded by its
+current `expected` placement from the accepted model. Use `add_relationship`,
+`replace_relationship`, or `remove_relationship` to edit a mate between two
+named instance datums. Replacement and removal require the whole `expected`
+relationship. A replacement retains its ID.
+
+```json
+{
+  "changes": [{
+    "action": "add_relationship",
+    "relationship": {
+      "id": "cover-seat",
+      "kind": "coincident",
+      "first": {"instance": "housing", "datum": "seat"},
+      "second": {"instance": "cover", "datum": "underside"}
+    }
+  }],
+  "placement_solve": {
+    "free": [{
+      "instance": "cover",
+      "expected": {
+        "translation": {
+          "x": {"value": 0, "dimension": "length", "unit": "millimeter"},
+          "y": {"value": 0, "dimension": "length", "unit": "millimeter"},
+          "z": {"value": 25, "dimension": "length", "unit": "millimeter"}
+        },
+        "rotation": null
+      }
+    }]
+  }
+}
+```
+
+The solver uses the request's `configuration`, or the base assembly when
+omitted. It moves only the listed instances and reports the solved placements,
+relationship residuals, and remaining degrees of freedom. The `expected`
+placements match the accepted model, including when the same edit sets a new
+starting placement. Mate endpoints can use declared points, axes, and planes,
+or planes derived from generated geometry. For a supplier STEP solid, define
+the housing datum as a `face_plane` with the STEP feature as `input` and a
+selector such as `{"named": "mounting-face"}` as `face`.
+
+Preview and edit report checks for new and replaced mates and for mates that
+touch moved instances. Geometry-backed mates are also checked when an edit
+changes their source geometry. When a revised STEP face moves, list the
+components the solver may move in `placement_solve.free`. A lost or split
+face appears as `missing` or `ambiguous` in the mate report and blocks
+publication until the selector is repaired. A mate with a suppressed component
+is marked `suppressed` in that configuration. Use `configuration_checks` to verify the
+same solved placements and the model's engineering requirements in other
+variants. An unsolved placement, an affected mate that fails its check, or a
+required engineering failure blocks publication.
+
 ## Checks and scale
 
 The command tests cover bracket creation, spacing edits, failed-wall rejection,

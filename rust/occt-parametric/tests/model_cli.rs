@@ -1,7 +1,7 @@
 use occt_bridge::{Session, Vec3};
 use occt_parametric::{
-    CollisionOptions, DrawingDefinition, InstanceGraphRegeneration, InstanceOutputRef, LengthUnit,
-    ModelDocument, Placement, VectorExpr, VectorQuantity,
+    AssemblyDatums, CollisionOptions, DrawingDefinition, InstanceGraphRegeneration,
+    InstanceOutputRef, LengthUnit, ModelDocument, Placement, VectorExpr, VectorQuantity,
 };
 use serde_json::{Value, json};
 use std::{
@@ -634,4 +634,213 @@ fn repaired_supplier_revision_rebuilds_both_configurations_with_clearance_and_bo
         );
         assert!(bom.iter().all(|entry| entry.quantity == 1));
     }
+
+    let plane = |id, z| {
+        json!({"id":id,"kind":{"plane":{
+            "origin":point(0.0,0.0,z), "normal":{"literal":VectorQuantity::scalars(0.0,0.0,1.0)}
+        }}})
+    };
+    let mate = |id, distance| {
+        json!({"id":id,"kind":{"distance":length(distance)},
+            "first":{"instance":"housing","datum":"seat"},
+            "second":{"instance":"low","datum":"underside"}})
+    };
+    let placement =
+        |z| Placement::translated(VectorQuantity::lengths(0.0, 0.0, z, LengthUnit::Millimeter));
+    let seat_face = json!({"name":"seat-face","target":{"faces":{"intersection":[
+        ruler("z","maximum"),
+        {"normal_aligned":{"direction":{"literal":VectorQuantity::scalars(0.0,0.0,1.0)},
+            "minimum_dot":{"literal":{"value":0.999,"dimension":"scalar","unit":null}}}}
+    ]}}});
+    let mut seat_cover = json!({
+        "schema":"occb-model-edit-v1","model":saved,"configuration":"compact",
+        "outputs":outputs("low",false),"step":false,"preview":false,
+        "revision":{"id":"seat-cover","author":"test","recorded_at":"2026-12-18","message":"Mate cover to housing"},
+        "changes":[
+            {"action":"add_datum","family":"housing","datum":{"id":"seat","kind":{"face_plane":{
+                "input":"source","face":{"named":"seat-face"},"distance":{"literal":length(0.0)}
+            }}}},
+            {"action":"add_datum","family":"cover","datum":plane("underside",0.0)},
+            {"action":"replace_placement","instance":"low","expected":placement(25.0),"placement":placement(28.0)},
+            {"action":"add_relationship","relationship":mate("cover-gap",6.0)},
+            {"action":"add_reference","family":"housing","reference":seat_face},
+            {"action":"replace_feature","family":"housing","expected":revised,"feature":old}
+        ],
+        "placement_solve":{"free":[{"instance":"low","expected":placement(25.0)}]},
+        "reference_checks":[{"kind":"datum","instance":"housing","name":"seat"}],
+        "configuration_checks":{"configurations":["compact","tall"]}
+    });
+    let source_model = repaired.join("model.json");
+    let source_bytes = fs::read(&source_model).unwrap();
+    let preview = workspace.0.join("seat-preview");
+    let (ok, report) = submit(&["--preview-edit"], &seat_cover.to_string(), &preview);
+    assert!(ok, "{report}");
+    assert_eq!(report["placement_solve"]["solved"], true);
+    assert_eq!(report["placement_solve"]["free_degrees"], 3);
+    assert_eq!(report["relationship_checks_passed"], true);
+    assert_eq!(report["configuration_checks_passed"], true);
+    assert_eq!(
+        report["configuration_checks"][1]["relationship_checks"][0]["status"],
+        "suppressed"
+    );
+
+    let mut conflicting = seat_cover.clone();
+    conflicting["changes"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"action":"add_relationship","relationship":mate("conflict",2.0)}));
+    let rejected = workspace.0.join("rejected-mates");
+    let (ok, report) = submit(&["--edit"], &conflicting.to_string(), &rejected);
+    assert!(!ok, "{report}");
+    assert_eq!(report["stage"], "placement_solve");
+    assert_eq!(report["placement_solve"]["solved"], false);
+    assert!(!rejected.exists());
+
+    let mut too_close = seat_cover.clone();
+    too_close["changes"][3]["relationship"] = mate("cover-gap", 2.0);
+    let rejected = workspace.0.join("rejected-clearance");
+    let (ok, report) = submit(&["--edit"], &too_close.to_string(), &rejected);
+    assert!(!ok, "{report}");
+    assert_eq!(report["stage"], "configurations");
+    assert_eq!(report["placement_solve"]["solved"], true);
+    assert_eq!(
+        report["configuration_checks"][0]["required_failures"],
+        json!(["assembly/cover-clearance"])
+    );
+    assert!(!rejected.exists());
+    assert_eq!(fs::read(&source_model).unwrap(), source_bytes);
+
+    let accepted_mate = workspace.0.join("seated");
+    let (ok, report) = submit(&["--edit"], &seat_cover.to_string(), &accepted_mate);
+    assert!(ok, "{report}");
+    let minimum_z = report["outputs"][1]["bounds_mm"]["min"][2]
+        .as_f64()
+        .unwrap();
+    assert!((minimum_z - 26.0).abs() < 1e-6, "{report}");
+    let saved_mate =
+        ModelDocument::from_json(&fs::read_to_string(accepted_mate.join("model.json")).unwrap())
+            .unwrap();
+    let graph = saved_mate.instance_graph().unwrap();
+    assert_eq!(graph.node("housing").unwrap().placement(), placement(0.0));
+    assert_eq!(graph.node("high").unwrap().placement(), placement(29.0));
+    assert!(
+        AssemblyDatums::new(&session)
+            .check(&graph, &graph.assembly.relationships[0])
+            .unwrap()
+            .satisfied
+    );
+
+    seat_cover["placement_solve"]["free"][0]["expected"] = json!(placement(24.0));
+    let (ok, report) = submit(
+        &["--edit"],
+        &seat_cover.to_string(),
+        &workspace.0.join("stale-mate"),
+    );
+    assert!(!ok, "{report}");
+    assert_eq!(report["stage"], "conflict");
+
+    let mut follow_face = seat_cover;
+    follow_face["model"] = json!(saved_mate);
+    follow_face["placement_solve"]["free"][0]["expected"] =
+        json!(graph.node("low").unwrap().placement());
+    follow_face["revision"]["id"] = json!("follow-face");
+    let taller = supplier_revision(&workspace.0.join("raised-seat.step"), false, 23.0);
+    follow_face["changes"] =
+        json!([{"action":"replace_feature","family":"housing","expected":old,"feature":taller}]);
+
+    // The recorded mate already protects this face, even if the caller omits
+    // a separate face check or the list of instances that are free to move.
+    follow_face
+        .as_object_mut()
+        .unwrap()
+        .remove("reference_checks");
+    let mut fixed = follow_face.clone();
+    fixed.as_object_mut().unwrap().remove("placement_solve");
+    let blocked = workspace.0.join("blocked-fixed-cover");
+    let (ok, report) = submit(&["--edit"], &fixed.to_string(), &blocked);
+    assert!(!ok, "{report}");
+    assert_eq!(report["stage"], "relationships");
+    assert!(!blocked.exists());
+
+    let (ok, report) = submit(
+        &["--preview-edit"],
+        &follow_face.to_string(),
+        &workspace.0.join("preview-follow-face"),
+    );
+    assert!(ok, "{report}");
+    assert_eq!(report["configuration_checks_passed"], true);
+    let solved_z =
+        report["placement_solve"]["placements"][0]["placement"]["translation"]["z"]["value"]
+            .as_f64()
+            .unwrap();
+    assert!((solved_z - 29.0).abs() < 1e-6, "{report}");
+
+    let followed = workspace.0.join("followed-face");
+    let (ok, report) = submit(&["--edit"], &follow_face.to_string(), &followed);
+    assert!(ok, "{report}");
+    assert_eq!(report["configuration_checks_passed"], true);
+    let minimum_z = report["outputs"][1]["bounds_mm"]["min"][2]
+        .as_f64()
+        .unwrap();
+    assert!((minimum_z - 29.0).abs() < 1e-6, "{report}");
+
+    let mut guarded: Value =
+        serde_json::from_slice(&fs::read(followed.join("model.json")).unwrap()).unwrap();
+    guarded["assembly"]["requirements"].as_array_mut().unwrap().push(json!({
+        "id":"seat-verified","version":1,"kind":"assembly","priority":"required","statement":"cover is mated to the supplier housing",
+        "provenance":"test","rule":{"relationship_satisfied":{"relationship":"cover-gap"}}
+    }));
+    let (ok, report) = submit(
+        &[],
+        &build(&guarded, outputs("low", false), "compact").to_string(),
+        &workspace.0.join("verify-face-mate"),
+    );
+    assert!(ok, "{report}");
+    assert!(
+        report["verification"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["requirement"] == "seat-verified" && row["status"] == "passed")
+    );
+
+    let tilted_box = session
+        .create_box(Vec3::new(0.0, 0.0, 0.0), Vec3::new(40.0, 30.0, 20.0))
+        .unwrap();
+    let tilted_box = session
+        .rotate(
+            &tilted_box,
+            Vec3::new(0.0, 0.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            0.1,
+        )
+        .unwrap();
+    let missing_path = workspace.0.join("tilted-seat.step");
+    session.save_step(&tilted_box, &missing_path).unwrap();
+    let missing = json!({"id":"source","operation":{"step_solid":{"step":fs::read_to_string(missing_path).unwrap()}}});
+    let seated_bytes = fs::read(accepted_mate.join("model.json")).unwrap();
+    for (feature, status) in [(revised, "ambiguous"), (missing, "missing")] {
+        follow_face["changes"][0]["feature"] = feature;
+        let (ok, report) = submit(
+            &["--preview-edit"],
+            &follow_face.to_string(),
+            &workspace.0.join(format!("seat-preview-{status}")),
+        );
+        assert!(ok, "{report}");
+        assert_eq!(report["placement_solve"]["solved"], false);
+        assert_eq!(
+            report["placement_solve"]["error"]["status"], status,
+            "{report}"
+        );
+        assert_eq!(report["relationship_checks"][0]["status"], status);
+        let blocked = workspace.0.join(format!("seat-blocked-{status}"));
+        let (ok, report) = submit(&["--edit"], &follow_face.to_string(), &blocked);
+        assert!(!ok, "{report}");
+        assert_eq!(report["stage"], "placement_solve");
+        assert!(!blocked.exists());
+    }
+    assert_eq!(
+        fs::read(accepted_mate.join("model.json")).unwrap(),
+        seated_bytes
+    );
 }

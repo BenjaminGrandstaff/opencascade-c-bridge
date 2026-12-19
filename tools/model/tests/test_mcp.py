@@ -354,6 +354,66 @@ class McpTests(unittest.TestCase):
         self.assertIn('volume.limit', [row['requirement'] for row in failed['structuredContent']['verification'] if row['status'] == 'failed'])
         self.assertEqual(len(list((self.root / 'builds').iterdir())), 2)
 
+    def test_guarded_mate_edit_and_placement_solve(self):
+        request = self.client.tool('occt_get_example', dict(name='shaft'))['structuredContent']
+        request.update(step=False, stl=False, preview=False)
+
+        def position(z):
+            return dict(translation={axis: dict(value=value, dimension='length', unit='millimeter')
+                                     for axis, value in zip('xyz', (0, 0, z))}, rotation=None)
+
+        request['model']['family']['datums'] = [
+            dict(id='origin', kind=dict(point=dict(origin=dict(literal=position(0)['translation'])))),
+            dict(id='top', kind=dict(face_plane=dict(input='body', face=dict(at_extreme=dict(
+                axis='z', extremum='maximum', tolerance=dict(literal=dict(value=1e-6,
+                    dimension='length', unit='millimeter')))), distance=dict(literal=position(0)['translation']['z'])))),
+        ]
+        request['model']['instances'].append(dict(base=dict(id='moving', overrides={},
+                                                           placement=position(12), provenance='test')))
+        parent = self.client.tool('occt_build', request)
+        self.assertFalse(parent['isError'], parent)
+        parent = parent['structuredContent']
+        original = pathlib.Path(parent['directory'], 'model.json').read_bytes()
+
+        def edit(source, changes, revision):
+            return dict(build_id=source['build_id'], expected_model_sha256=source['model_sha256'],
+                        changes=changes, outputs=[dict(instance='moving', output='body')], step=False, preview=False,
+                        revision=dict(id=revision, author='test', recorded_at='test-time', message=revision))
+
+        aligned = dict(id='seat', kind='coincident', first=dict(instance='shaft', datum='top'),
+                       second=dict(instance='moving', datum='origin'))
+        arguments = edit(parent, [dict(action='add_relationship', relationship=aligned)], 'seat')
+        arguments['placement_solve'] = dict(free=[dict(instance='moving', expected=position(12))])
+        tool = next(tool for tool in self.client.call('tools/list')['result']['tools'] if tool['name'] == 'occt_edit_build')
+        jsonschema.validate(arguments, tool['inputSchema'])
+        preview = self.client.tool('occt_preview_edit_build', arguments)
+        self.assertFalse(preview['isError'], preview)
+        report = preview['structuredContent']['report']
+        self.assertTrue(report['placement_solve']['solved'])
+        self.assertTrue(report['relationship_checks_passed'])
+        moved = self.client.tool('occt_edit_build', arguments)
+        self.assertFalse(moved['isError'], moved)
+        child = moved['structuredContent']
+        self.assertAlmostEqual(child['report']['outputs'][0]['bounds_mm']['min'][2], 60)
+        accepted_pose = child['report']['placement_solve']['placements'][0]['placement']
+        self.assertEqual(pathlib.Path(parent['directory'], 'model.json').read_bytes(), original)
+
+        spaced = dict(aligned, kind=dict(distance=dict(value=10, dimension='length', unit='millimeter')))
+        change = edit(child, [dict(action='replace_relationship', expected=aligned, relationship=spaced),
+                              dict(action='replace_placement', instance='moving', expected=accepted_pose,
+                                   placement=position(70))], 'space')
+        revised = self.client.tool('occt_edit_build', change)
+        self.assertFalse(revised['isError'], revised)
+        revised = revised['structuredContent']
+        self.assertAlmostEqual(revised['report']['outputs'][0]['bounds_mm']['min'][2], 70)
+        stale = self.client.tool('occt_edit_build', edit(revised, [dict(action='remove_relationship', expected=aligned)], 'stale'))
+        self.assertTrue(stale['isError'], stale)
+        self.assertEqual(stale['structuredContent']['stage'], 'conflict')
+        removed = self.client.tool('occt_edit_build', edit(revised, [dict(action='remove_relationship', expected=spaced)], 'remove'))
+        self.assertFalse(removed['isError'], removed)
+        saved = json.loads(pathlib.Path(removed['structuredContent']['directory'], 'model.json').read_bytes())
+        self.assertFalse(saved.get('assembly', {}).get('relationships'))
+
     def test_guarded_assembly_configuration_lifecycle(self):
         request = self.client.tool('occt_get_example', dict(name='shaft'))['structuredContent']
         request.update(step=False, stl=False, preview=False)

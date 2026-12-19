@@ -482,8 +482,22 @@ impl<'definition> InstanceGraph<'definition> {
     /// A family datum of an instance in model coordinates, after the
     /// instance's parameters, placement, and enclosing frames.
     pub fn datum(&self, instance: &str, datum: &str) -> Result<ResolvedDatum, ModelError> {
-        let resolved = self.resolve_with_placement(instance)?;
-        let definition = resolved.instance.definition;
+        self.place_datum(instance, self.local_datum(instance, datum)?)
+    }
+
+    /// Evaluates a datum in the component's own coordinates.
+    pub fn local_datum(&self, instance: &str, datum: &str) -> Result<ResolvedDatum, ModelError> {
+        self.local_datum_with_faces(instance, datum, &NoFaces)
+    }
+
+    fn local_datum_with_faces(
+        &self,
+        instance: &str,
+        datum: &str,
+        faces: &dyn PlaneFaces,
+    ) -> Result<ResolvedDatum, ModelError> {
+        let part = self.resolve(instance)?;
+        let definition = part.definition;
         let declaration = definition
             .datums
             .iter()
@@ -491,8 +505,21 @@ impl<'definition> InstanceGraph<'definition> {
             .ok_or_else(|| {
                 ModelError::new(format!("unknown datum '{datum}' on instance '{instance}'"))
             })?;
-        let parameters = resolve_parameters(definition, &resolved.instance.overrides)?;
-        let mut value = resolve_declared_datum(&definition.datums, declaration, &parameters)?;
+        let parameters = part.resolved_parameters()?;
+        declaration.kind.resolve(
+            &parameters,
+            &|base| resolve_datum(&datum_index(&definition.datums), base, &parameters, faces),
+            faces,
+        )
+    }
+
+    /// Transforms a resolved component-local datum through its instance and frames.
+    pub fn place_datum(
+        &self,
+        instance: &str,
+        mut value: ResolvedDatum,
+    ) -> Result<ResolvedDatum, ModelError> {
+        let resolved = self.resolve_with_placement(instance)?;
         for placement in std::iter::once(resolved.placement).chain(resolved.frames) {
             value = value.transformed(&placement.normalized()?);
         }
@@ -503,12 +530,7 @@ impl<'definition> InstanceGraph<'definition> {
     /// instance's placement and enclosing frames (as [`Self::datum`] places
     /// datums).
     pub fn instance_point(&self, instance: &str, local: Vec3) -> Result<Vec3, ModelError> {
-        let resolved = self.resolve_with_placement(instance)?;
-        let mut value = ResolvedDatum::Point { origin: local };
-        for placement in std::iter::once(resolved.placement).chain(resolved.frames) {
-            value = value.transformed(&placement.normalized()?);
-        }
-        match value {
+        match self.place_datum(instance, ResolvedDatum::Point { origin: local })? {
             ResolvedDatum::Point { origin } => Ok(origin),
             _ => unreachable!("a placed point stays a point"),
         }
@@ -533,7 +555,7 @@ impl<'definition> InstanceGraph<'definition> {
                 "relationship ids must be nonempty and unique",
             ));
         }
-        self.check_relationship(&relationship)?;
+        self.validate_relationship(&relationship)?;
         self.assembly.relationships.push(relationship);
         Ok(())
     }
@@ -574,18 +596,30 @@ impl<'definition> InstanceGraph<'definition> {
         &self,
         relationship: &AssemblyRelationship,
     ) -> Result<RelationshipCheck, ModelError> {
-        let context = |error: ModelError| {
-            ModelError::new(format!(
-                "relationship '{}': {}",
-                relationship.id, error.message
-            ))
-        };
-        let first = self
-            .datum(&relationship.first.instance, &relationship.first.datum)
-            .map_err(context)?;
-        let second = self
-            .datum(&relationship.second.instance, &relationship.second.datum)
-            .map_err(context)?;
+        self.check_relationship_with(relationship, &mut |graph, endpoint| {
+            graph.local_datum(&endpoint.instance, &endpoint.datum)
+        })
+    }
+
+    fn validate_relationship(&self, relationship: &AssemblyRelationship) -> Result<(), ModelError> {
+        self.check_relationship_with(relationship, &mut |graph, endpoint| {
+            graph.local_datum_with_faces(&endpoint.instance, &endpoint.datum, &StandInFaces)
+        })?;
+        Ok(())
+    }
+
+    /// Checks a relationship using component-local datums supplied by the caller.
+    pub fn check_relationship_with(
+        &self,
+        relationship: &AssemblyRelationship,
+        local: &mut impl FnMut(&Self, &DatumRef) -> Result<ResolvedDatum, ModelError>,
+    ) -> Result<RelationshipCheck, ModelError> {
+        let context =
+            |error: ModelError| error.context(&format!("relationship '{}'", relationship.id));
+        let mut placed =
+            |endpoint: &DatumRef| self.place_datum(&endpoint.instance, local(self, endpoint)?);
+        let first = placed(&relationship.first).map_err(context)?;
+        let second = placed(&relationship.second).map_err(context)?;
         let (linear, angular) = residuals(relationship.kind, first, second).map_err(context)?;
         Ok(RelationshipCheck {
             id: relationship.id.clone(),
@@ -638,7 +672,7 @@ impl<'definition> InstanceGraph<'definition> {
             "relationship ids must be nonempty and unique",
         )?;
         for relationship in &self.assembly.relationships {
-            self.check_relationship(relationship)?;
+            self.validate_relationship(relationship)?;
         }
         insert_unique_ids(
             &mut HashSet::new(),

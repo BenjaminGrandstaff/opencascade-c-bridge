@@ -26,37 +26,14 @@ pub(super) fn apply(
         Change::RemoveConfiguration { expected } => (Some(expected.as_ref()), None),
         _ => unreachable!("dispatched configuration edit"),
     };
-    let index = configurations.iter().position(|entry| entry.id == id);
-    match (index, expected, replacement) {
-        (Some(index), Some(expected), Some(replacement)) if &configurations[index] == expected => {
-            configurations[index] = replacement.clone();
-        }
-        (Some(index), Some(expected), None) if &configurations[index] == expected => {
-            configurations.remove(index);
-        }
-        (Some(_), None, _) => {
-            return Err(failure(
-                "conflict",
-                format!("configuration '{id}' already exists"),
-            ));
-        }
-        (None, None, Some(replacement)) => {
-            configurations.push(replacement.clone());
-        }
-        (None, Some(_), _) => {
-            return Err(failure(
-                "conflict",
-                format!("expected configuration '{id}' is missing"),
-            ));
-        }
-        _ => {
-            return Err(failure(
-                "conflict",
-                format!("configuration '{id}' differs from expected snapshot"),
-            ));
-        }
-    }
-    Ok(())
+    super::apply_guarded_entity(
+        configurations,
+        "configuration",
+        id,
+        |entry| &entry.id,
+        expected,
+        replacement,
+    )
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -94,6 +71,7 @@ impl ConfigurationChecks {
         document: &ModelDocument,
         graph: &InstanceGraph<'_>,
         checks: &[references::ReferenceCheck],
+        mates: &HashSet<String>,
     ) -> Result<Results, Failure> {
         if !(1..=MAX_CONFIGURATIONS).contains(&self.configurations.len()) {
             return Err(failure("request", "select 1..16 configurations to check"));
@@ -148,6 +126,9 @@ impl ConfigurationChecks {
             let verification = verify(&mut configured, &session, drawing, &mut row);
             let references = references::evaluate(&configured, checks)?;
             references.attach(&mut row);
+            let mates =
+                assembly_edits::check(&configured, mates, &mut AssemblyDatums::new(&session));
+            mates.attach(&mut row);
             let verified = match verification {
                 Ok(verified) => verified,
                 Err(error) => {
@@ -155,7 +136,7 @@ impl ConfigurationChecks {
                     false
                 }
             };
-            let passed_row = verified && references.passed;
+            let passed_row = verified && references.passed && mates.passed;
             row["status"] = json!(if passed_row { "passed" } else { "failed" });
             passed &= passed_row;
             rows.push(row);

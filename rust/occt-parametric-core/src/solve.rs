@@ -146,6 +146,18 @@ impl<'definition> InstanceGraph<'definition> {
     /// the solve satisfies every involved relationship; otherwise the report
     /// shows which relationships conflict at the best fit.
     pub fn solve_placements(&mut self, free: &[&str]) -> Result<PlacementSolution, ModelError> {
+        self.solve_placements_with(free, &mut |graph, reference| {
+            graph.local_datum(&reference.instance, &reference.datum)
+        })
+    }
+
+    /// Solves with component-local datums supplied by a geometry-aware caller.
+    /// Their geometry must stay fixed as the instance placements change.
+    pub fn solve_placements_with(
+        &mut self,
+        free: &[&str],
+        local: &mut impl FnMut(&Self, &DatumRef) -> Result<ResolvedDatum, ModelError>,
+    ) -> Result<PlacementSolution, ModelError> {
         self.validate_free_instances(free)?;
         let involved = self
             .assembly
@@ -164,7 +176,7 @@ impl<'definition> InstanceGraph<'definition> {
         }
         let terms = involved
             .iter()
-            .map(|relationship| self.term(relationship, free))
+            .map(|relationship| self.term(relationship, free, local))
             .collect::<Result<Vec<_>, _>>()?;
         let problem = Problem::new(terms, free.len());
         let start = free
@@ -183,7 +195,7 @@ impl<'definition> InstanceGraph<'definition> {
         }
         let checks = involved
             .iter()
-            .map(|relationship| candidate.check_relationship(relationship))
+            .map(|relationship| candidate.check_relationship_with(relationship, local))
             .collect::<Result<Vec<_>, _>>()?;
         let solved = checks.iter().all(|check| check.satisfied);
         if solved {
@@ -219,42 +231,48 @@ impl<'definition> InstanceGraph<'definition> {
         Ok(())
     }
 
-    fn term(&self, relationship: &AssemblyRelationship, free: &[&str]) -> Result<Term, ModelError> {
-        let context = |error: ModelError| {
-            ModelError::new(format!(
-                "relationship '{}': {}",
-                relationship.id, error.message
-            ))
-        };
+    fn term(
+        &self,
+        relationship: &AssemblyRelationship,
+        free: &[&str],
+        local: &mut impl FnMut(&Self, &DatumRef) -> Result<ResolvedDatum, ModelError>,
+    ) -> Result<Term, ModelError> {
+        let context =
+            |error: ModelError| error.context(&format!("relationship '{}'", relationship.id));
         Ok(Term {
             kind: relationship.kind,
-            first: self.endpoint(&relationship.first, free).map_err(context)?,
-            second: self.endpoint(&relationship.second, free).map_err(context)?,
+            first: self
+                .endpoint(
+                    &relationship.first,
+                    free,
+                    local(self, &relationship.first).map_err(context)?,
+                )
+                .map_err(context)?,
+            second: self
+                .endpoint(
+                    &relationship.second,
+                    free,
+                    local(self, &relationship.second).map_err(context)?,
+                )
+                .map_err(context)?,
         })
     }
 
-    fn endpoint(&self, reference: &DatumRef, free: &[&str]) -> Result<Endpoint, ModelError> {
+    fn endpoint(
+        &self,
+        reference: &DatumRef,
+        free: &[&str],
+        local: ResolvedDatum,
+    ) -> Result<Endpoint, ModelError> {
         let Some(instance) = free.iter().position(|id| *id == reference.instance) else {
             return self
-                .datum(&reference.instance, &reference.datum)
+                .place_datum(&reference.instance, local)
                 .map(Endpoint::Fixed);
         };
         let resolved = self.resolve_with_placement(&reference.instance)?;
-        let definition = resolved.instance.definition;
-        let declaration = definition
-            .datums
-            .iter()
-            .find(|candidate| candidate.id == reference.datum)
-            .ok_or_else(|| {
-                ModelError::new(format!(
-                    "unknown datum '{}' on instance '{}'",
-                    reference.datum, reference.instance
-                ))
-            })?;
-        let parameters = resolve_parameters(definition, &resolved.instance.overrides)?;
         Ok(Endpoint::Free {
             instance,
-            local: resolve_declared_datum(&definition.datums, declaration, &parameters)?,
+            local,
             frames: resolved
                 .frames
                 .iter()

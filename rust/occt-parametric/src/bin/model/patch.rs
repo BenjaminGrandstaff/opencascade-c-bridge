@@ -1,6 +1,8 @@
 //! Guarded edits by family/entity identity, followed by verified generation.
 use super::*;
 use std::collections::HashMap;
+#[path = "patch/assembly_edits.rs"]
+mod assembly_edits;
 #[path = "patch/configurations.rs"]
 mod configurations;
 #[path = "patch/references.rs"]
@@ -26,6 +28,8 @@ pub struct PatchRequest {
     reference_checks: Vec<references::ReferenceCheck>,
     /// Additional named configurations that must regenerate and pass verification.
     configuration_checks: Option<configurations::ConfigurationChecks>,
+    /// Solve the candidate's mates by moving only these guarded instances.
+    placement_solve: Option<assembly_edits::Solve>,
     #[serde(default)]
     source: Option<Source>,
     #[serde(default = "yes")]
@@ -136,6 +140,21 @@ pub enum Change {
     RemoveConfiguration {
         expected: Box<Configuration>,
     },
+    ReplacePlacement {
+        instance: String,
+        expected: Box<Placement>,
+        placement: Box<Placement>,
+    },
+    AddRelationship {
+        relationship: Box<AssemblyRelationship>,
+    },
+    ReplaceRelationship {
+        expected: Box<AssemblyRelationship>,
+        relationship: Box<AssemblyRelationship>,
+    },
+    RemoveRelationship {
+        expected: Box<AssemblyRelationship>,
+    },
 }
 /// What a timeline change does.
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -211,6 +230,11 @@ impl Change {
                 (None, "configuration", &configuration.id)
             }
             Self::RemoveConfiguration { expected } => (None, "configuration", &expected.id),
+            Self::ReplacePlacement { instance, .. } => (None, "placement", instance),
+            Self::AddRelationship { relationship } => (None, "relationship", &relationship.id),
+            Self::ReplaceRelationship { expected, .. } | Self::RemoveRelationship { expected } => {
+                (None, "relationship", &expected.id)
+            }
         }
     }
 }
@@ -236,11 +260,13 @@ fn edit(request: PatchRequest, destination: &Path, preview: bool) -> Result<Valu
     if request.schema != "occb-model-edit-v1"
         || request.changes.len() > 10000
         || request.edits.len() > 10000
-        || (request.changes.is_empty() && request.edits.is_empty())
+        || (request.changes.is_empty()
+            && request.edits.is_empty()
+            && request.placement_solve.is_none())
     {
         return Err(failure(
             "request",
-            "expected occb-model-edit-v1 with 1..10000 changes and/or parameter edits",
+            "expected occb-model-edit-v1 with changes, parameter edits, or a placement solve",
         ));
     }
     if request.reference_checks.len() > references::MAX_CHECKS {
@@ -260,9 +286,12 @@ fn edit(request: PatchRequest, destination: &Path, preview: bool) -> Result<Valu
         }
     }
     let original = request.model;
+    if let Some(solve) = &request.placement_solve {
+        solve.guard(&original)?;
+    }
     let mut edited = original.clone();
     apply(&mut edited, &request.changes)?;
-    if edited == original && request.edits.is_empty() {
+    if edited == original && request.edits.is_empty() && request.placement_solve.is_none() {
         return Err(failure("revision", "edit makes no semantic changes"));
     }
     // Validate revision identity before kernel/export work; the final record is
@@ -310,10 +339,12 @@ fn edit(request: PatchRequest, destination: &Path, preview: bool) -> Result<Valu
                 .map_err(|e| failure("request", e))?;
         }
     }
-    let (checks, configuration_checks) = if preview
+    let (checks, configuration_checks, assembly) = if preview
         || !request.reference_checks.is_empty()
         || request.configuration_checks.is_some()
         || request.configuration.is_some()
+        || request.placement_solve.is_some()
+        || !edited.assembly.relationships.is_empty()
     {
         let mut graph = edited
             .instance_graph()
@@ -322,20 +353,27 @@ fn edit(request: PatchRequest, destination: &Path, preview: bool) -> Result<Valu
             .set_active_configuration(request.configuration.as_deref())
             .map_err(|e| model_failure("request", e))?;
         apply_parameter_edits(&mut graph, &request.edits)?;
+        let mates = assembly_edits::affected_relationships(
+            &graph,
+            &request.changes,
+            request.placement_solve.as_ref(),
+        );
+        let assembly =
+            assembly_edits::evaluate(&mut graph, request.placement_solve.as_ref(), &mates)?;
         let checks = references::evaluate(&graph, &request.reference_checks)?;
         let configurations = request
             .configuration_checks
             .as_ref()
-            .map(|selection| selection.evaluate(&edited, &graph, &request.reference_checks))
+            .map(|selection| selection.evaluate(&edited, &graph, &request.reference_checks, &mates))
             .transpose()?;
-        if preview {
+        if preview || request.placement_solve.is_some() {
             let refreshed = ModelDocument::from_graph(&graph);
             edited.instances = refreshed.instances;
             edited.patterns = refreshed.patterns;
         }
-        (Some(checks), configurations)
+        (Some(checks), configurations, Some(assembly))
     } else {
-        (None, None)
+        (None, None, None)
     };
     let attach = |report: &mut Value| {
         if let Some(checks) = &checks {
@@ -344,21 +382,34 @@ fn edit(request: PatchRequest, destination: &Path, preview: bool) -> Result<Valu
         if let Some(configurations) = &configuration_checks {
             configurations.attach(report);
         }
+        if let Some(assembly) = &assembly {
+            assembly.attach(report);
+        }
     };
     let attach_failure = |error| {
         let error = match &checks {
             Some(checks) => checks.attach_failure(error),
             None => error,
         };
-        match &configuration_checks {
+        let mut error = match &configuration_checks {
             Some(configurations) => configurations.attach_failure(error),
             None => error,
+        };
+        if let Some(assembly) = &assembly {
+            if error.details.is_null() {
+                error.details = json!({});
+            }
+            assembly.attach(&mut error.details);
         }
+        error
     };
     let references_passed = checks.as_ref().is_none_or(|checks| checks.passed);
     let configurations_passed = configuration_checks
         .as_ref()
         .is_none_or(|checks| checks.passed);
+    let mates_passed = assembly
+        .as_ref()
+        .is_none_or(assembly_edits::Results::passed);
     if preview {
         let mut report = visualize::write(
             &edited,
@@ -381,6 +432,7 @@ fn edit(request: PatchRequest, destination: &Path, preview: bool) -> Result<Valu
         if let Some(options) = &request.renders
             && references_passed
             && configurations_passed
+            && mates_passed
         {
             // The candidate is regenerated once more for its renders; the
             // accepted build stays untouched either way.
@@ -421,6 +473,11 @@ fn edit(request: PatchRequest, destination: &Path, preview: bool) -> Result<Valu
         }
         publication?;
         return Ok(report);
+    }
+    if let Some(assembly) = &assembly
+        && let Some(error) = assembly.rejection()
+    {
+        return Err(attach_failure(error));
     }
     if !references_passed {
         return Err(attach_failure(failure(
@@ -491,6 +548,43 @@ fn edit(request: PatchRequest, destination: &Path, preview: bool) -> Result<Valu
     }
     finish
 }
+fn apply_guarded_entity<T: Clone + PartialEq>(
+    entities: &mut Vec<T>,
+    kind: &str,
+    id: &str,
+    identity: impl Fn(&T) -> &str,
+    expected: Option<&T>,
+    replacement: Option<&T>,
+) -> Result<(), Failure> {
+    let index = entities.iter().position(|entry| identity(entry) == id);
+    match (index, expected, replacement) {
+        (Some(index), Some(expected), Some(replacement)) if &entities[index] == expected => {
+            entities[index] = replacement.clone();
+        }
+        (Some(index), Some(expected), None) if &entities[index] == expected => {
+            entities.remove(index);
+        }
+        (Some(_), None, _) => {
+            return Err(failure("conflict", format!("{kind} '{id}' already exists")));
+        }
+        (None, None, Some(replacement)) => {
+            entities.push(replacement.clone());
+        }
+        (None, Some(_), _) => {
+            return Err(failure(
+                "conflict",
+                format!("expected {kind} '{id}' is missing"),
+            ));
+        }
+        _ => {
+            return Err(failure(
+                "conflict",
+                format!("{kind} '{id}' differs from expected snapshot"),
+            ));
+        }
+    }
+    Ok(())
+}
 fn apply(model: &mut ModelDocument, changes: &[Change]) -> Result<(), Failure> {
     let families = std::iter::once(&model.family)
         .chain(&model.additional_families)
@@ -498,6 +592,7 @@ fn apply(model: &mut ModelDocument, changes: &[Change]) -> Result<(), Failure> {
         .collect::<HashSet<_>>();
     let mut seen = HashSet::new();
     let mut groups = HashMap::<&str, Vec<&Change>>::new();
+    let mut placements = Vec::new();
     for change in changes {
         let (family, kind, id) = change.identity();
         if let Some(family) = family
@@ -513,7 +608,19 @@ fn apply(model: &mut ModelDocument, changes: &[Change]) -> Result<(), Failure> {
             ));
         }
         let Some(family) = family else {
-            configurations::apply(&mut model.assembly.configurations, id, change)?;
+            match change {
+                Change::ReplacePlacement { .. } => placements.push(change),
+                Change::AddRelationship { .. }
+                | Change::ReplaceRelationship { .. }
+                | Change::RemoveRelationship { .. } => {
+                    assembly_edits::apply_relationship(
+                        &mut model.assembly.relationships,
+                        id,
+                        change,
+                    )?;
+                }
+                _ => configurations::apply(&mut model.assembly.configurations, id, change)?,
+            }
             continue;
         };
         if let Change::ReplaceFeature {
@@ -554,7 +661,7 @@ fn apply(model: &mut ModelDocument, changes: &[Change]) -> Result<(), Failure> {
                 .ok_or_else(|| failure("patch", "family version overflow"))?;
         }
     }
-    Ok(())
+    assembly_edits::apply_placements(model, &placements)
 }
 fn apply_family(family: &mut FamilyDefinition, changes: &[&Change]) -> Result<bool, Failure> {
     if let Some(Change::Timeline {

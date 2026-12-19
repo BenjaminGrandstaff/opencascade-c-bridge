@@ -269,6 +269,8 @@ instance parameter overrides; STEP/STL/preview flags match `occt_build`.
 actually inspected, rather than guessing the current feature definitions.
 The same tools support guarded assembly configuration changes and verification
 of several configurations in one request. See [assembly configurations](README.md#edit-assembly-configurations).
+Use the same edit request to move instances and solve datum mates.
+See [placements and mates](README.md#edit-placements-and-mates).
 
 ```json
 {

@@ -145,8 +145,18 @@ impl<'definition> InstanceGraph<'definition> {
                     return Err(ModelError::new("datum clearance minimum exceeds maximum"));
                 }
                 separation(
-                    self.datum(&first.instance, &first.datum)?,
-                    self.datum(&second.instance, &second.datum)?,
+                    self.place_datum(
+                        &first.instance,
+                        self.local_datum_with_faces(&first.instance, &first.datum, &StandInFaces)?,
+                    )?,
+                    self.place_datum(
+                        &second.instance,
+                        self.local_datum_with_faces(
+                            &second.instance,
+                            &second.datum,
+                            &StandInFaces,
+                        )?,
+                    )?,
                 )?;
             }
             AssemblyVerificationRule::RelationshipSatisfied { relationship } => {
