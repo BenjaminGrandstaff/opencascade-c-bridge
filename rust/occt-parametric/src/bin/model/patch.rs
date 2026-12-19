@@ -5,6 +5,8 @@ use std::collections::HashMap;
 mod assembly_edits;
 #[path = "patch/configurations.rs"]
 mod configurations;
+#[path = "patch/mate_repair.rs"]
+mod mate_repair;
 #[path = "patch/references.rs"]
 mod references;
 #[path = "patch/sketch.rs"]
@@ -358,13 +360,26 @@ fn edit(request: PatchRequest, destination: &Path, preview: bool) -> Result<Valu
             &request.changes,
             request.placement_solve.as_ref(),
         );
-        let assembly =
-            assembly_edits::evaluate(&mut graph, request.placement_solve.as_ref(), &mates)?;
+        let repair_source = preview.then_some(&original);
+        let assembly = assembly_edits::evaluate(
+            &mut graph,
+            request.placement_solve.as_ref(),
+            &mates,
+            repair_source,
+        )?;
         let checks = references::evaluate(&graph, &request.reference_checks)?;
         let configurations = request
             .configuration_checks
             .as_ref()
-            .map(|selection| selection.evaluate(&edited, &graph, &request.reference_checks, &mates))
+            .map(|selection| {
+                selection.evaluate(
+                    &edited,
+                    &graph,
+                    &request.reference_checks,
+                    &mates,
+                    repair_source,
+                )
+            })
             .transpose()?;
         if preview || request.placement_solve.is_some() {
             let refreshed = ModelDocument::from_graph(&graph);

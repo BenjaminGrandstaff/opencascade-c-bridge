@@ -354,6 +354,71 @@ class McpTests(unittest.TestCase):
         self.assertIn('volume.limit', [row['requirement'] for row in failed['structuredContent']['verification'] if row['status'] == 'failed'])
         self.assertEqual(len(list((self.root / 'builds').iterdir())), 2)
 
+    def test_preview_repair_for_missing_step_mate(self):
+        shaft = self.client.tool('occt_get_example', dict(name='shaft'))['structuredContent']
+
+        def length(value):
+            return dict(value=value, dimension='length', unit='millimeter')
+
+        def position(z):
+            return dict(translation={axis: length(value) for axis, value in zip('xyz', (0, 0, z))}, rotation=None)
+
+        def step_feature(height):
+            export = json.loads(json.dumps(shaft))
+            export.update(step=True, stl=False, preview=False)
+            export['model']['family']['features'][0]['operation']['cylinder']['height']['literal'] = length(height)
+            built = self.client.tool('occt_build', export)
+            self.assertFalse(built['isError'], built)
+            directory = built['structuredContent']['directory']
+            step = pathlib.Path(directory, 'parts.step').read_text()
+            return dict(id='source', operation=dict(step_solid=dict(step=step)))
+
+        old, revised = step_feature(60), step_feature(63)
+        mount = dict(id='top', kind=dict(face_plane=dict(input='source',
+            face=dict(nearest_center=dict(target=dict(literal=position(60)['translation']),
+                                          maximum_distance=dict(literal=length(0.01)))),
+            distance=dict(literal=length(0)))))
+        housing = dict(id='housing', version=1, parameters=[], requirements=[], features=[old], datums=[mount])
+        cover = shaft['model']['family']
+        cover['datums'] = [dict(id='underside', kind=dict(point=dict(origin=dict(literal=position(0)['translation']))))]
+        selected = [dict(instance='housing', output='source'), dict(instance='cover', output='body')]
+        assembly = dict(configurations=[dict(id='production')], relationships=[dict(id='cover-gap',
+            kind=dict(distance=length(5)), first=dict(instance='housing', datum='top'),
+            second=dict(instance='cover', datum='underside'))])
+        model = dict(schema_version=shaft['model']['schema_version'], family=housing, additional_families=[cover],
+            instances=[dict(base=dict(id='housing', overrides={}, provenance='test')),
+                       dict(base=dict(id='cover', family='shaft', placement=position(65), overrides={}, provenance='test'))],
+            assembly=assembly)
+        build = self.client.tool('occt_build', dict(schema='occb-model-request-v1', model=model,
+            outputs=selected, step=False, preview=False))
+        self.assertFalse(build['isError'], build)
+        parent = build['structuredContent']
+        saved = pathlib.Path(parent['directory'], 'model.json')
+        accepted = saved.read_bytes()
+        change = dict(build_id=parent['build_id'], expected_model_sha256=parent['model_sha256'],
+            changes=[dict(action='replace_feature', family='housing', expected=old, feature=revised)],
+            outputs=selected, step=False, preview=False, configuration='production',
+            configuration_checks=dict(configurations=['production']),
+            placement_solve=dict(free=[dict(instance='cover', expected=position(65))]),
+            revision=dict(id='repair', author='test', recorded_at='test-time', message='Select a revised STEP face'))
+        preview = self.client.tool('occt_preview_edit_build', change)
+        self.assertFalse(preview['isError'], preview)
+        report = preview['structuredContent']['report']
+        self.assertFalse(report['placement_solve']['solved'])
+        repair = report['relationship_checks'][0]['repair_options'][0]
+        self.assertEqual(repair['status'], 'missing')
+        top = repair['candidates'][0]
+        self.assertAlmostEqual(top['center_mm'][2], 63)
+        self.assertEqual(top['change']['expected'], mount)
+        change['changes'].append(top['change'])
+        preview = self.client.tool('occt_preview_edit_build', change)
+        self.assertFalse(preview['isError'], preview)
+        self.assertTrue(preview['structuredContent']['report']['configuration_checks_passed'])
+        published = self.client.tool('occt_edit_build', change)
+        self.assertFalse(published['isError'], published)
+        self.assertAlmostEqual(published['structuredContent']['report']['outputs'][1]['bounds_mm']['min'][2], 68)
+        self.assertEqual(saved.read_bytes(), accepted)
+
     def test_guarded_mate_edit_and_placement_solve(self):
         request = self.client.tool('occt_get_example', dict(name='shaft'))['structuredContent']
         request.update(step=False, stl=False, preview=False)

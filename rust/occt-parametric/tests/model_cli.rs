@@ -833,11 +833,67 @@ fn repaired_supplier_revision_rebuilds_both_configurations_with_clearance_and_bo
             "{report}"
         );
         assert_eq!(report["relationship_checks"][0]["status"], status);
+        let repair = &report["relationship_checks"][0]["repair_options"][0];
+        assert_eq!(repair["instance"], "housing");
+        assert_eq!(repair["datum"], "seat");
+        assert_eq!(repair["output"], "source");
+        assert_eq!(repair["status"], status);
+        let candidates = repair["candidates"].as_array().unwrap();
+        assert!(!candidates.is_empty(), "{repair}");
+        assert!(
+            candidates
+                .iter()
+                .all(|face| face["area_mm2"].as_f64().is_some_and(|area| area > 0.0))
+        );
         let blocked = workspace.0.join(format!("seat-blocked-{status}"));
         let (ok, report) = submit(&["--edit"], &follow_face.to_string(), &blocked);
         assert!(!ok, "{report}");
         assert_eq!(report["stage"], "placement_solve");
         assert!(!blocked.exists());
+
+        if status == "ambiguous" {
+            assert_eq!(repair["source"], "selector_matches");
+            assert_eq!(candidates.len(), 2);
+            for (index, face) in candidates.iter().enumerate() {
+                assert!((face["center_mm"][2].as_f64().unwrap() - 20.0).abs() < 1e-6);
+                assert!((face["normal"][2].as_f64().unwrap() - 1.0).abs() < 1e-6);
+                let change = &face["change"];
+                assert_eq!(change["action"], "replace_datum");
+                assert_eq!(
+                    change["expected"]["kind"]["face_plane"]["face"],
+                    json!({"named":"seat-face"})
+                );
+                let mut selected = follow_face.clone();
+                selected["changes"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(change.clone());
+                let (ok, result) = submit(
+                    &["--preview-edit"],
+                    &selected.to_string(),
+                    &workspace.0.join(format!("preview-repair-{index}")),
+                );
+                assert!(ok, "{result}");
+                assert_eq!(result["placement_solve"]["solved"], true);
+                assert_eq!(result["configuration_checks_passed"], true);
+                if index == 1 {
+                    let (ok, result) = submit(
+                        &["--edit"],
+                        &selected.to_string(),
+                        &workspace.0.join("accepted-repair"),
+                    );
+                    assert!(ok, "{result}");
+                    let z = result["outputs"][1]["bounds_mm"]["min"][2]
+                        .as_f64()
+                        .unwrap();
+                    assert!((z - 26.0).abs() < 1e-6);
+                }
+            }
+        } else {
+            assert_eq!(repair["source"], "step_output");
+            assert_eq!(repair["candidate_count"], 6);
+            assert!(candidates[0]["normal"][2].as_f64().unwrap() > 0.99);
+        }
     }
     assert_eq!(
         fs::read(accepted_mate.join("model.json")).unwrap(),

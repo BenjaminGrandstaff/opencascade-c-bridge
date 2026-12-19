@@ -72,6 +72,7 @@ impl ConfigurationChecks {
         graph: &InstanceGraph<'_>,
         checks: &[references::ReferenceCheck],
         mates: &HashSet<String>,
+        repair_source: Option<&ModelDocument>,
     ) -> Result<Results, Failure> {
         if !(1..=MAX_CONFIGURATIONS).contains(&self.configurations.len()) {
             return Err(failure("request", "select 1..16 configurations to check"));
@@ -126,8 +127,13 @@ impl ConfigurationChecks {
             let verification = verify(&mut configured, &session, drawing, &mut row);
             let references = references::evaluate(&configured, checks)?;
             references.attach(&mut row);
-            let mates =
-                assembly_edits::check(&configured, mates, &mut AssemblyDatums::new(&session));
+            let mates = assembly_edits::check(
+                &configured,
+                mates,
+                &mut AssemblyDatums::new(&session),
+                &session,
+                repair_source,
+            );
             mates.attach(&mut row);
             let verified = match verification {
                 Ok(verified) => verified,

@@ -257,9 +257,12 @@ pub(super) fn check(
     graph: &InstanceGraph<'_>,
     ids: &HashSet<String>,
     datums: &mut AssemblyDatums<'_>,
+    session: &Session,
+    repair_source: Option<&ModelDocument>,
 ) -> Mates {
     let mut rows = Vec::new();
     let mut passed = true;
+    let mut guidance = None;
     for mate in graph
         .assembly
         .relationships
@@ -275,7 +278,17 @@ pub(super) fn check(
                 }
                 Err(error) => {
                     passed = false;
-                    json!({"id": mate.id, "status": datum_status(&error), "message": error.message})
+                    let mut row = json!({"id": mate.id, "status": datum_status(&error), "message": error.message});
+                    if let Some(original) = repair_source {
+                        let guidance = guidance.get_or_insert_with(|| {
+                            mate_repair::Guidance::new(original, graph, session)
+                        });
+                        let repairs = guidance.for_mate(graph, mate, datums);
+                        if !repairs.is_empty() {
+                            row["repair_options"] = json!(repairs);
+                        }
+                    }
+                    row
                 }
             }
         } else {
@@ -340,6 +353,7 @@ pub(super) fn evaluate(
     graph: &mut InstanceGraph<'_>,
     solve: Option<&Solve>,
     ids: &HashSet<String>,
+    repair_source: Option<&ModelDocument>,
 ) -> Result<Results, Failure> {
     let session = Session::new().map_err(|error| failure("kernel", error))?;
     let mut datums = AssemblyDatums::new(&session);
@@ -348,6 +362,6 @@ pub(super) fn evaluate(
         .transpose()?;
     Ok(Results {
         solved,
-        mates: check(graph, ids, &mut datums),
+        mates: check(graph, ids, &mut datums, &session, repair_source),
     })
 }

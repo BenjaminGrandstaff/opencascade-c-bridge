@@ -400,6 +400,31 @@ same solved placements and the model's engineering requirements in other
 variants. An unsolved placement, an affected mate that fails its check, or a
 required engineering failure blocks publication.
 
+#### Guided repair for STEP mates
+
+`--preview-edit` and `occt_preview_edit_build` report `repair_options` on
+`relationship_checks` rows for missing or ambiguous plane datums sourced
+from a STEP feature. Look in the selected configuration's results when the
+failure occurs in a secondary configuration. The preview keeps the failure
+status while showing the available repairs.
+
+- `selector_matches` lists the planar faces returned by the existing selector.
+  `step_output` lists likely alternatives on the STEP output when the selector
+  cannot return candidates. When the accepted plane resolves, candidates are
+  ordered by normal alignment and proximity to that plane.
+- Each candidate includes its family-local `center_mm`, `normal`, and
+  `area_mm2`. A `change` is provided when a centroid selector uniquely selects
+  that face within a 0.01 mm radius. The suggested action changes the source
+  datum and retains its existing face offset.
+- Copy the chosen candidate's `change` into the same revision request,
+  replacing any existing change for that datum. Keep `placement_solve` and
+  `configuration_checks` in the request. Preview again to see the solved
+  placement and clearance checks before submitting the guarded edit.
+
+Preview shows up to eight candidates per repair target, with the full count.
+It examines up to four repair targets per configuration and scans STEP
+outputs with up to 2,048 faces.
+
 ## Checks and scale
 
 The command tests cover bracket creation, spacing edits, failed-wall rejection,
