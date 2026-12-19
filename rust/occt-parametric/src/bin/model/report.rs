@@ -64,32 +64,46 @@ pub const MAX_REJECTED_ROWS: usize = 500;
 
 /// `scope/requirement` labels of failed required requirements, in table
 /// order. Assembly rows use the assembly's requirements, others the family's.
-pub fn required_failures(document: &ModelDocument, verification: &Value) -> Vec<String> {
-    let required = |scope: &str, id: &str| {
-        if scope == "assembly" {
-            document
-                .assembly
-                .requirements
-                .iter()
-                .any(|r| r.id == id && r.priority == RequirementPriority::Required)
-        } else {
-            document
-                .family
-                .requirements
-                .iter()
-                .any(|r| r.id == id && r.priority == RequirementPriority::Required)
+pub fn required_failures(
+    graph: &InstanceGraph<'_>,
+    generation: &GraphRegeneration<'_>,
+) -> Result<Vec<String>, ModelError> {
+    fn append(
+        failed: &mut Vec<String>,
+        scope: &str,
+        results: &[VerificationResult],
+        required: impl Fn(&str) -> bool,
+    ) {
+        for result in results {
+            if result.status != VerificationStatus::Passed && required(&result.requirement_id) {
+                failed.push(format!("{scope}/{}", result.requirement_id));
+            }
         }
-    };
-    verification
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|row| row["status"] == "failed")
-        .filter_map(|row| {
-            let (scope, id) = (row["scope"].as_str()?, row["requirement"].as_str()?);
-            required(scope, id).then(|| format!("{scope}/{id}"))
-        })
-        .collect()
+    }
+
+    let mut failed = Vec::new();
+    let mut instances: Vec<_> = generation.instances().collect();
+    instances.sort_unstable_by_key(|(id, _)| *id);
+    for (id, generated) in instances {
+        if generated.verification.is_empty() {
+            continue;
+        }
+        let part = graph.resolve(id)?;
+        append(&mut failed, id, &generated.verification, |id| {
+            part.definition
+                .requirements
+                .iter()
+                .any(|r| r.id == id && r.priority == RequirementPriority::Required)
+        });
+    }
+    append(&mut failed, "assembly", generation.verification(), |id| {
+        graph
+            .assembly
+            .requirements
+            .iter()
+            .any(|r| r.id == id && r.priority == RequirementPriority::Required)
+    });
+    Ok(failed)
 }
 
 /// Report fields for a build rejected by required requirements: the whole

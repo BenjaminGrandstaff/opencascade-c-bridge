@@ -50,13 +50,6 @@ impl Checks<'_> {
         }
     }
 
-    pub(super) fn rejection(&self) -> Failure {
-        self.attach_failure(failure(
-            "references",
-            "required references need repair before applying the edit",
-        ))
-    }
-
     pub(super) fn attach_failure(&self, mut error: Failure) -> Failure {
         if !self.rows.is_empty() {
             if error.details.is_null() {

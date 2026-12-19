@@ -283,10 +283,45 @@ When any check fails, its error report carries the same rows at stage
 `references`. Use a guarded `replace_reference` or `replace_datum` change
 to repair the failed interface, then retry against the last accepted model.
 A passing reference table verifies the specified interfaces. Publishing still
-requires successful regeneration and engineering checks. Each request checks
-the model's active configuration and accepts up to 256 reference checks.
+requires successful regeneration and engineering checks. Each request accepts
+up to 256 reference checks and checks the selected configuration, or the base
+assembly when `configuration` is omitted.
 The same field is available in the MCP tools `occt_preview_edit_build`
 and `occt_edit_build`.
+
+### Verify multiple assembly configurations
+
+Add `configuration_checks` to the same edit request to verify named
+configurations of the candidate before accepting it.
+
+```json
+{
+  "configuration": "compact",
+  "configuration_checks": {
+    "configurations": ["compact", "tall"],
+    "bom_drawing": "assembly-bom"
+  }
+}
+```
+
+Each named configuration must regenerate, pass its required engineering
+checks, and resolve the supplied `reference_checks`. Use shared references
+that should be available in all the selected configurations. Supply
+`bom_drawing` to include a drawing's parts list with quantities and its
+configuration-specific membership.
+
+Preview and edit reports include `configuration_checks_passed` and a
+`configuration_checks` row for each requested configuration in order. Each
+row includes its verification evidence and any required failures. A geometry
+or parts-list error is reported on the affected row. Verification, required
+failures, and BOM tables show up to 32 rows each, with full counts.
+An edit blocked by these checks reports stage `configurations` when the
+active reference checks have passed. The `configuration` field on build and
+edit requests selects the configuration for outputs and rendered views.
+The saved model keeps the base assembly and all named configurations. The
+request can specify up to 16 distinct configurations and 256 reference
+evaluations across them.
+The CLI and the MCP edit tools use the same request field.
 
 ## Checks and scale
 

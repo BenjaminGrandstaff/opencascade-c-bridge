@@ -1,6 +1,8 @@
 //! Guarded edits by family/entity identity, followed by verified generation.
 use super::*;
 use std::collections::HashMap;
+#[path = "patch/configurations.rs"]
+mod configurations;
 #[path = "patch/references.rs"]
 mod references;
 #[path = "patch/sketch.rs"]
@@ -13,6 +15,8 @@ pub struct PatchRequest {
     model: ModelDocument,
     changes: Vec<Change>,
     outputs: Vec<InstanceOutputRef>,
+    /// Evaluate and export this named assembly configuration for the request.
+    configuration: Option<String>,
     #[serde(default)]
     edits: Vec<Edit>,
     revision: RevisionMetadata,
@@ -20,6 +24,8 @@ pub struct PatchRequest {
     #[serde(default)]
     #[schemars(length(max = references::MAX_CHECKS))]
     reference_checks: Vec<references::ReferenceCheck>,
+    /// Additional named configurations that must regenerate and pass verification.
+    configuration_checks: Option<configurations::ConfigurationChecks>,
     #[serde(default)]
     source: Option<Source>,
     #[serde(default = "yes")]
@@ -294,41 +300,77 @@ fn edit(request: PatchRequest, destination: &Path, preview: bool) -> Result<Valu
                 .map_err(|e| failure("request", e))?;
         }
     }
-    let checks = if preview || !request.reference_checks.is_empty() {
+    let (checks, configuration_checks) = if preview
+        || !request.reference_checks.is_empty()
+        || request.configuration_checks.is_some()
+        || request.configuration.is_some()
+    {
         let mut graph = edited
             .instance_graph()
             .map_err(|e| model_failure("validation", e))?;
+        graph
+            .set_active_configuration(request.configuration.as_deref())
+            .map_err(|e| model_failure("request", e))?;
         apply_parameter_edits(&mut graph, &request.edits)?;
         let checks = references::evaluate(&graph, &request.reference_checks)?;
+        let configurations = request
+            .configuration_checks
+            .as_ref()
+            .map(|selection| selection.evaluate(&edited, &graph, &request.reference_checks))
+            .transpose()?;
         if preview {
             let refreshed = ModelDocument::from_graph(&graph);
             edited.instances = refreshed.instances;
             edited.patterns = refreshed.patterns;
-        } else if !checks.passed {
-            return Err(checks.rejection());
         }
-        Some(checks)
+        (Some(checks), configurations)
     } else {
-        None
+        (None, None)
     };
+    let attach = |report: &mut Value| {
+        if let Some(checks) = &checks {
+            checks.attach(report);
+        }
+        if let Some(configurations) = &configuration_checks {
+            configurations.attach(report);
+        }
+    };
+    let attach_failure = |error| {
+        let error = match &checks {
+            Some(checks) => checks.attach_failure(error),
+            None => error,
+        };
+        match &configuration_checks {
+            Some(configurations) => configurations.attach_failure(error),
+            None => error,
+        }
+    };
+    let references_passed = checks.as_ref().is_none_or(|checks| checks.passed);
+    let configurations_passed = configuration_checks
+        .as_ref()
+        .is_none_or(|checks| checks.passed);
     if preview {
-        let checks = checks.as_ref().expect("preview checks were evaluated");
         let mut report = visualize::write(
             &edited,
             &request.outputs,
+            request.configuration.as_deref(),
             true,
             &visualize::ViewOptions::default(),
             destination,
             true,
         )
-        .map_err(|error| checks.attach_failure(error))?;
-        checks.attach(&mut report);
+        .map_err(attach_failure)?;
+        attach(&mut report);
         report["status"] = json!("previewed");
         report["feature_states"] = report::feature_states(&edited);
         report["accepted"] = json!(false);
         report["source"] = json!(request.source);
+        if let Some(configuration) = &request.configuration {
+            report["configuration"] = json!(configuration);
+        }
         if let Some(options) = &request.renders
-            && checks.passed
+            && references_passed
+            && configurations_passed
         {
             // The candidate is regenerated once more for its renders; the
             // accepted build stays untouched either way.
@@ -338,6 +380,9 @@ fn edit(request: PatchRequest, destination: &Path, preview: bool) -> Result<Valu
                 let mut graph = edited
                     .instance_graph()
                     .map_err(|e| model_failure("validation", e))?;
+                graph
+                    .set_active_configuration(request.configuration.as_deref())
+                    .map_err(|e| model_failure("request", e))?;
                 let generation = graph
                     .regenerate_all(&session)
                     .map_err(|e| model_failure("regeneration", e))?;
@@ -354,7 +399,7 @@ fn edit(request: PatchRequest, destination: &Path, preview: bool) -> Result<Valu
             if rendered.is_err() {
                 let _ = fs::remove_dir_all(destination);
             }
-            rendered.map_err(|error| checks.attach_failure(error))?;
+            rendered.map_err(attach_failure)?;
         }
         let publication = fs::write(
             destination.join("report.json"),
@@ -367,11 +412,24 @@ fn edit(request: PatchRequest, destination: &Path, preview: bool) -> Result<Valu
         publication?;
         return Ok(report);
     }
+    if !references_passed {
+        return Err(attach_failure(failure(
+            "references",
+            "required references need repair before applying the edit",
+        )));
+    }
+    if !configurations_passed {
+        return Err(attach_failure(failure(
+            "configurations",
+            "one or more required configurations failed",
+        )));
+    }
     let built = build_internal(
         Request {
             schema: "occb-model-request-v1".into(),
             model: edited,
             outputs: request.outputs,
+            configuration: request.configuration,
             edits: request.edits,
             step: request.step,
             step_pmi: None,
@@ -383,13 +441,8 @@ fn edit(request: PatchRequest, destination: &Path, preview: bool) -> Result<Valu
         destination,
         false,
     );
-    let mut report = built.map_err(|error| match &checks {
-        Some(checks) => checks.attach_failure(error),
-        None => error,
-    })?;
-    if let Some(checks) = &checks {
-        checks.attach(&mut report);
-    }
+    let mut report = built.map_err(attach_failure)?;
+    attach(&mut report);
     let finish = (|| {
         let mut saved = ModelDocument::from_json(
             &fs::read_to_string(destination.join("model.json"))

@@ -29,6 +29,7 @@ pub fn run(path: &OsString, destination: &OsString) -> Result<Value, Failure> {
     write(
         &request.model,
         &request.outputs,
+        None,
         request.sketches,
         &request.options,
         Path::new(destination),
@@ -39,6 +40,7 @@ pub fn run(path: &OsString, destination: &OsString) -> Result<Value, Failure> {
 pub fn write(
     model: &ModelDocument,
     outputs: &[InstanceOutputRef],
+    configuration: Option<&str>,
     sketches: bool,
     options: &ViewOptions,
     destination: &Path,
@@ -54,7 +56,13 @@ pub fn write(
             "visualization directory already exists",
         ));
     }
-    let data = view_data::collect(model, outputs, sketches, options).map_err(|error| Failure {
+    let data = match configuration {
+        Some(id) => {
+            view_data::collect_in_configuration(model, outputs, sketches, options, Some(id))
+        }
+        None => view_data::collect(model, outputs, sketches, options),
+    }
+    .map_err(|error| Failure {
         stage: error.stage,
         message: error.message,
         diagnostics: error.diagnostics,

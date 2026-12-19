@@ -336,19 +336,22 @@ fn imported_step_mounting_face_rebuilds_and_reports_a_broken_reference() {
     assert_eq!(fs::read_to_string(saved_path).unwrap(), saved);
 }
 
-fn supplier_revision(path: &Path, split: bool) -> Value {
+fn supplier_revision(path: &Path, split: bool, height: f64) -> Value {
     let session = Session::new().unwrap();
     let housing = session
-        .create_box(Vec3::new(0.0, 0.0, 0.0), Vec3::new(40.0, 30.0, 20.0))
+        .create_box(Vec3::new(0.0, 0.0, 0.0), Vec3::new(40.0, 30.0, height))
         .unwrap();
     let cutter = if split {
-        session.create_box(Vec3::new(18.0, -1.0, 18.0), Vec3::new(4.0, 32.0, 4.0))
+        session.create_box(
+            Vec3::new(18.0, -1.0, height - 2.0),
+            Vec3::new(4.0, 32.0, 4.0),
+        )
     } else {
         session.create_cylinder(
             Vec3::new(10.0, 15.0, -1.0),
             Vec3::new(0.0, 0.0, 1.0),
             2.0,
-            22.0,
+            height + 2.0,
         )
     }
     .unwrap();
@@ -365,8 +368,8 @@ fn length(value: f64) -> Value {
 #[test]
 fn repaired_supplier_revision_rebuilds_both_configurations_with_clearance_and_bom() {
     let workspace = Workspace::new();
-    let old = supplier_revision(&workspace.0.join("old.step"), false);
-    let revised = supplier_revision(&workspace.0.join("revised.step"), true);
+    let old = supplier_revision(&workspace.0.join("old.step"), false, 20.0);
+    let revised = supplier_revision(&workspace.0.join("revised.step"), true, 20.0);
     let ruler = |axis, extremum| {
         json!({"at_extreme": {
             "axis": axis, "extremum": extremum, "tolerance": {"literal": length(1e-6)}
@@ -390,6 +393,16 @@ fn repaired_supplier_revision_rebuilds_both_configurations_with_clearance_and_bo
         })
     };
     let housing = json!({"instance":"housing", "output":"source"});
+    let drawing = json!({
+        "id":"assembly-bom","title":"Supplier assembly","paper_size_mm":[210.0,297.0],
+        "parts_list":{"position_mm":[25.0,180.0]},
+        "views":[{"id":"front","outputs":[housing,{"instance":"low","output":"cover"},
+            {"instance":"high","output":"cover"},{"instance":"spacer","output":"spacer"}],
+            "origin":VectorQuantity::lengths(0.0,0.0,0.0,LengthUnit::Millimeter),
+            "direction":VectorQuantity::scalars(0.0,0.0,1.0),
+            "x_axis":VectorQuantity::scalars(1.0,0.0,0.0),"paper_origin_mm":[20.0,20.0],
+            "scale":1.0,"show_hidden":false}]
+    });
     let outputs = |cover: &str, spacer: bool| {
         let mut result = vec![housing.clone(), json!({"instance":cover,"output":"cover"})];
         if spacer {
@@ -407,10 +420,10 @@ fn repaired_supplier_revision_rebuilds_both_configurations_with_clearance_and_bo
             }}}]
         },
         "additional_families":[family("cover","cover",2.0),family("spacer","spacer",1.0)],
+        "drawings":[drawing],
         "instances":[place("housing",None::<&str>,0.0), place("low",Some("cover"),25.0),
                      place("high",Some("cover"),29.0), place("spacer",Some("spacer"),23.0)],
         "assembly":{
-            "active_configuration":"compact",
             "configurations":[{"id":"compact","suppressed":["high","spacer"]},{"id":"tall","suppressed":["low"]}],
             "requirements":[{
                 "id":"cover-clearance","version":1,"kind":"assembly","priority":"required",
@@ -421,14 +434,15 @@ fn repaired_supplier_revision_rebuilds_both_configurations_with_clearance_and_bo
         }
     });
     let initial = workspace.0.join("initial");
-    let build = |model: &Value, selected: Vec<Value>| {
+    let build = |model: &Value, selected: Vec<Value>, configuration: &str| {
         json!({
-            "schema":"occb-model-request-v1","model":model,"outputs":selected,"step":false,"preview":false
+            "schema":"occb-model-request-v1","model":model,"outputs":selected,
+            "configuration":configuration,"step":false,"preview":false
         })
     };
     let (ok, report) = submit(
         &[],
-        &build(&model, outputs("low", false)).to_string(),
+        &build(&model, outputs("low", false), "compact").to_string(),
         &initial,
     );
     assert!(ok, "{report}");
@@ -443,6 +457,7 @@ fn repaired_supplier_revision_rebuilds_both_configurations_with_clearance_and_bo
     };
     let mut update = json!({
         "schema":"occb-model-edit-v1","model":model,"outputs":outputs("low", false),"step":false,"preview":false,
+        "configuration":"compact",
         "changes":[{"action":"replace_feature","family":"housing","expected":old,"feature":revised}],
         "reference_checks":[check("side",1),check("mount",1),check("bore",2),
             {"kind":"datum","instance":"housing","name":"mount-plane"}],
@@ -475,39 +490,110 @@ fn repaired_supplier_revision_rebuilds_both_configurations_with_clearance_and_bo
         json!({"action":"remove_reference","family":"housing","expected":bore}),
     ]);
     update["reference_checks"].as_array_mut().unwrap().remove(2);
+    update["configuration_checks"] = json!({
+        "configurations":["compact","tall"],"bom_drawing":"assembly-bom"
+    });
+
+    // The taller revision fits the active tall configuration but violates a
+    // clearance in compact. Checking both must block the otherwise valid edit.
+    let mut exceeds_clearance = update.clone();
+    exceeds_clearance["configuration"] = json!("tall");
+    exceeds_clearance["outputs"] = json!(outputs("high", true));
+    exceeds_clearance["changes"][0]["feature"] =
+        supplier_revision(&workspace.0.join("taller.step"), true, 23.0);
+    exceeds_clearance["changes"][1]["reference"]["target"]["faces"]["nearest_center"]["target"] =
+        point(9.0, 15.0, 23.0);
+    let (ok, report) = submit(
+        &["--preview-edit"],
+        &exceeds_clearance.to_string(),
+        &workspace.0.join("blocked-config-preview"),
+    );
+    assert!(ok, "{report}");
+    assert_eq!(report["configuration"], "tall");
+    assert_eq!(report["reference_checks_passed"], true);
+    assert_eq!(report["configuration_checks_passed"], false);
+    assert_eq!(
+        report["configuration_checks"][0]["configuration"],
+        "compact"
+    );
+    assert_eq!(
+        report["configuration_checks"][0]["reference_checks_passed"],
+        true
+    );
+    assert_eq!(
+        report["configuration_checks"][0]["required_failures"],
+        json!(["assembly/cover-clearance"])
+    );
+    let measured = report["configuration_checks"][0]["verification"][0]["measured"]["value"]
+        .as_f64()
+        .unwrap();
+    assert!((measured - 2.0).abs() < 1e-6, "{report}");
+    assert_eq!(report["configuration_checks"][1]["configuration"], "tall");
+    assert_eq!(report["configuration_checks"][1]["status"], "passed");
+    let blocked = workspace.0.join("blocked-config-edit");
+    let (ok, report) = submit(&["--edit"], &exceeds_clearance.to_string(), &blocked);
+    assert!(!ok, "{report}");
+    assert_eq!(report["stage"], "configurations");
+    assert_eq!(report["configuration_checks_passed"], false);
+    assert!(!blocked.exists());
+    assert_eq!(fs::read(&accepted).unwrap(), accepted_bytes);
+
+    let mut wrong_spacer = update.clone();
+    wrong_spacer["changes"].as_array_mut().unwrap().push(json!({
+        "action":"add_requirement","family":"spacer","requirement":{
+            "id":"spacer-volume","version":1,"kind":"validation","priority":"required",
+            "statement":"spacer has at least 1300 cubic millimeters of material","provenance":"test",
+            "rule":{"volume_range":{"output":"spacer","minimum":{"value":1300,"unit":"millimeter"},
+                "maximum":{"value":1400,"unit":"millimeter"}}},"traces":[{"feature":"spacer"}]
+        }
+    }));
+    let rejected_spacer = workspace.0.join("rejected-spacer");
+    let (ok, report) = submit(&["--edit"], &wrong_spacer.to_string(), &rejected_spacer);
+    assert!(!ok, "{report}");
+    assert_eq!(report["stage"], "configurations");
+    assert_eq!(report["configuration_checks"][0]["status"], "passed");
+    assert_eq!(
+        report["configuration_checks"][1]["required_failures"],
+        json!(["spacer/spacer-volume"])
+    );
+    assert!(!rejected_spacer.exists());
+
     let repaired = workspace.0.join("repaired");
     let (ok, report) = submit(&["--edit"], &update.to_string(), &repaired);
     assert!(ok, "{report}");
     assert_eq!(report["reference_checks_passed"], true);
+    assert_eq!(report["configuration_checks_passed"], true);
+    assert_eq!(report["configuration"], "compact");
+    for (index, count) in [2, 3].into_iter().enumerate() {
+        let row = &report["configuration_checks"][index];
+        assert_eq!(row["status"], "passed");
+        assert_eq!(row["bom"]["item_count"], count);
+        assert_eq!(row["verification"][0]["requirement"], "cover-clearance");
+        assert_eq!(row["verification"][0]["status"], "passed");
+    }
+    assert_eq!(
+        report["configuration_checks"][1]["bom"]["items"][2]["family"],
+        "spacer"
+    );
     let origin = &report["reference_checks"][2]["geometry"]["origin_mm"];
     assert!((origin[0].as_f64().unwrap() - 9.0).abs() < 1e-6, "{report}");
 
-    let mut saved =
-        ModelDocument::from_json(&fs::read_to_string(repaired.join("model.json")).unwrap())
-            .unwrap();
-    let position = VectorQuantity::lengths(0.0, 0.0, 0.0, LengthUnit::Millimeter);
-    let drawing: DrawingDefinition = serde_json::from_value(json!({
-        "id":"assembly-bom","title":"Supplier assembly","paper_size_mm":[210.0,297.0],
-        "parts_list":{"position_mm":[25.0,180.0]},
-        "views":[{"id":"front","outputs":[housing,{"instance":"low","output":"cover"},
-            {"instance":"high","output":"cover"},{"instance":"spacer","output":"spacer"}],
-            "origin":position,"direction":VectorQuantity::scalars(0.0,0.0,1.0),
-            "x_axis":VectorQuantity::scalars(1.0,0.0,0.0),"paper_origin_mm":[20.0,20.0],
-            "scale":1.0,"show_hidden":false}]
-    }))
-    .unwrap();
+    let saved = ModelDocument::from_json(&fs::read_to_string(repaired.join("model.json")).unwrap())
+        .unwrap();
+    assert_eq!(saved.assembly.active_configuration, None);
+    let drawing: DrawingDefinition = saved.drawings[0].clone();
     let session = Session::new().unwrap();
     for (configuration, cover, has_spacer, gap) in
         [("compact", "low", false, 5.0), ("tall", "high", true, 9.0)]
     {
-        saved.assembly.active_configuration = Some(configuration.into());
         let saved_json = serde_json::to_value(&saved).unwrap();
         let (ok, report) = submit(
             &[],
-            &build(&saved_json, outputs(cover, has_spacer)).to_string(),
+            &build(&saved_json, outputs(cover, has_spacer), configuration).to_string(),
             &workspace.0.join(configuration),
         );
         assert!(ok, "{report}");
+        assert_eq!(report["configuration"], configuration);
         assert!(
             report["verification"]
                 .as_array()
@@ -517,6 +603,7 @@ fn repaired_supplier_revision_rebuilds_both_configurations_with_clearance_and_bo
             "{report}"
         );
         let mut graph = saved.instance_graph().unwrap();
+        graph.set_active_configuration(Some(configuration)).unwrap();
         let generation = graph.regenerate_all(&session).unwrap();
         let clearance = generation
             .check_pair(

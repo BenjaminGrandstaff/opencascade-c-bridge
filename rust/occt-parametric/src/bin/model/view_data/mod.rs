@@ -203,6 +203,16 @@ pub fn collect(
     sketches: bool,
     options: &ViewOptions,
 ) -> Result<Value, Failure> {
+    collect_in_configuration(model, outputs, sketches, options, None)
+}
+
+pub fn collect_in_configuration(
+    model: &ModelDocument,
+    outputs: &[InstanceOutputRef],
+    sketches: bool,
+    options: &ViewOptions,
+    configuration: Option<&str>,
+) -> Result<Value, Failure> {
     if options.maximum_triangles == 0
         || options.maximum_triangles > 1_000_000
         || options.maximum_vertices == 0
@@ -218,12 +228,20 @@ pub fn collect(
             "visualization options exceed supported limits",
         ));
     }
-    let graph = model.instance_graph().stage("validation")?;
+    let mut graph = model.instance_graph().stage("validation")?;
+    let session = Session::new().stage("kernel")?;
+    if let Some(id) = configuration {
+        graph.set_active_configuration(Some(id)).stage("request")?;
+        graph
+            .refresh_driven_patterns(&session)
+            .stage("regeneration")?;
+    }
     let ids = if outputs.is_empty() {
-        model
-            .instances
-            .iter()
-            .map(|n| n.id().to_owned())
+        graph
+            .nodes
+            .keys()
+            .filter(|id| configuration.is_none() || !graph.is_suppressed(id))
+            .cloned()
             .collect::<BTreeSet<_>>()
     } else {
         outputs.iter().map(|o| o.instance.clone()).collect()
@@ -231,7 +249,6 @@ pub fn collect(
     if ids.len() > options.maximum_scenes {
         return Err(failure("visualization", "scene budget exceeded"));
     }
-    let session = Session::new().stage("kernel")?;
     let mut budget = Budget {
         triangles: options.maximum_triangles,
         vertices: options.maximum_vertices,
@@ -241,6 +258,12 @@ pub fn collect(
     let mut datum_planes = Vec::new();
     let mut scene_ids = BTreeSet::new();
     for id in &ids {
+        if configuration.is_some() && graph.is_suppressed(id) {
+            return Err(failure(
+                "selection",
+                format!("instance '{id}' is suppressed"),
+            ));
+        }
         let part = graph.resolve(id).stage("resolution")?;
         let parameters = part.resolved_parameters().stage("resolution")?;
         let controls = parameters

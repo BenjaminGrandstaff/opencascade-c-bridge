@@ -41,6 +41,8 @@ struct Request {
     schema: String,
     model: ModelDocument,
     outputs: Vec<InstanceOutputRef>,
+    /// Evaluate and export this named assembly configuration for the request.
+    configuration: Option<String>,
     #[serde(default)]
     edits: Vec<Edit>,
     #[serde(default = "yes")]
@@ -307,7 +309,16 @@ fn build_internal(
     let mut graph = document
         .instance_graph()
         .map_err(|e| model_failure("validation", e))?;
+    graph
+        .set_active_configuration(request.configuration.as_deref())
+        .map_err(|e| model_failure("request", e))?;
     apply_parameter_edits(&mut graph, &request.edits)?;
+    // A named configuration may resize driven patterns. Persist the base
+    // instance and pattern definitions with the requested authoring edits.
+    let base = graph
+        .active_configuration()
+        .is_some()
+        .then(|| ModelDocument::from_graph(&graph));
     let session = Session::new().map_err(|e| failure("kernel", e))?;
     // Required failures are reported with the whole table below rather than
     // stopping at the first failing instance.
@@ -342,7 +353,8 @@ fn build_internal(
         }
     }
     let verification = report::verification(&generation);
-    let failed = report::required_failures(&document, &verification);
+    let failed = report::required_failures(&graph, &generation)
+        .map_err(|e| model_failure("verification", e))?;
     if !failed.is_empty() {
         return Err(Failure {
             stage: "regeneration",
@@ -353,7 +365,7 @@ fn build_internal(
     }
     // Preserve authoring metadata, drawings, and revision history while saving
     // edited overrides and refreshed driven patterns/instances from the graph.
-    let refreshed = ModelDocument::from_graph(&graph);
+    let refreshed = base.unwrap_or_else(|| ModelDocument::from_graph(&graph));
     let mut edited_document = document.clone();
     edited_document.instances = refreshed.instances;
     edited_document.patterns = refreshed.patterns;
@@ -366,6 +378,9 @@ fn build_internal(
         "model_schema":CURRENT_SCHEMA_VERSION,"generated_variants":generation.generated_variants(),
         "outputs":outputs,"verification":verification,"artifacts":{"model":"model.json"},
         "preview_quality":"sampled; visual review only"});
+    if let Some(configuration) = graph.active_configuration() {
+        value["configuration"] = json!(configuration);
+    }
     // Exclusive creation prevents overwriting previous accepted builds. On any
     // write failure remove only the directory this invocation created.
     fs::create_dir(destination).map_err(|e| failure("publication", e))?;
@@ -402,6 +417,7 @@ fn build_internal(
         let annotated = visualize::write(
             &edited_document,
             &request.outputs,
+            request.configuration.as_deref(),
             true,
             &visualize::ViewOptions::default(),
             destination,

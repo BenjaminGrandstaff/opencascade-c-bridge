@@ -285,6 +285,7 @@ class McpTests(unittest.TestCase):
 
     def test_guarded_edit_build_revision_history_and_fingerprint_conflicts(self):
         request = self.client.tool('occt_get_example', dict(name='shaft'))['structuredContent']
+        request['model'].setdefault('assembly', {})['configurations'] = [dict(id='production')]
         request.update(step=False, stl=False, preview=False)
         parent = self.client.tool('occt_build', request)['structuredContent']
         inspection = self.client.tool('occt_inspect_build', dict(build_id=parent['build_id'], instance='shaft'))['structuredContent']
@@ -296,6 +297,7 @@ class McpTests(unittest.TestCase):
         arguments = dict(build_id=parent['build_id'], expected_model_sha256=parent['model_sha256'],
             changes=[dict(action='replace_feature', family='shaft', expected=expected, feature=replacement)],
             outputs=request['outputs'], revision=dict(id='edit-1', author='test', recorded_at='test-time', message='increase radius'), step=False, stl=False, preview=False)
+        arguments['configuration_checks'] = dict(configurations=['production'])
         tools = self.client.call('tools/list')['result']['tools']
         schema = next(t['inputSchema'] for t in tools if t['name']=='occt_edit_build')
         jsonschema.validate(arguments, schema)
@@ -306,6 +308,8 @@ class McpTests(unittest.TestCase):
         self.assertNotEqual(child['model_sha256'], parent['model_sha256'])
         self.assertAlmostEqual(child['report']['outputs'][0]['volume_mm3'], 2160 * 3.141592653589793)
         self.assertEqual(child['report']['source']['build_id'], parent['build_id'])
+        self.assertTrue(child['report']['configuration_checks_passed'])
+        self.assertEqual(child['report']['configuration_checks'][0]['configuration'], 'production')
         self.assertEqual(child['report']['revision']['id'], 'edit-1')
         revised = json.loads(self.client.call('resources/read', dict(uri=child['resources']['model.json']))['result']['contents'][0]['text'])
         self.assertEqual(revised['family']['version'], 2)
@@ -337,6 +341,12 @@ class McpTests(unittest.TestCase):
             id='volume.limit', version=1, kind='validation', priority='required', statement='volume below 5000 mm3',
             rule={'volume_range': dict(output='body', minimum=dict(value=0,unit='millimeter'), maximum=dict(value=5000,unit='millimeter'))},
             provenance='test', traces=[dict(feature='body')]))]
+        failed_configuration = self.client.tool('occt_edit_build', arguments)
+        self.assertTrue(failed_configuration['isError'])
+        report = failed_configuration['structuredContent']
+        self.assertEqual(report['stage'], 'configurations')
+        self.assertEqual(report['configuration_checks'][0]['required_failures'], ['shaft/volume.limit'])
+        del arguments['configuration_checks']
         failed = self.client.tool('occt_edit_build', arguments)
         self.assertTrue(failed['isError'])
         self.assertEqual(failed['structuredContent']['stage'], 'regeneration')
