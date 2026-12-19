@@ -269,3 +269,59 @@ impl ExecuteOperation for MoveFacesOperation {
         )
     }
 }
+
+impl ExecuteOperation for StepSolidOperation {
+    fn execute<'session>(
+        &self,
+        execution: &Execution<'_, 'session>,
+    ) -> Result<Shape<'session>, ModelError> {
+        let session = execution.session;
+        let imported = session.load_step_data(self.step.as_bytes())?;
+        one_solid(session, &imported, "STEP source")?;
+        // A STEP product can return a compound that wraps the solid. Reject
+        // detached non-solid geometry instead of silently dropping it.
+        let solids = session.subshapes(&imported, ShapeType::Solid)?;
+        let solid = solids.into_iter().next().expect("verified single solid");
+        for kind in [ShapeType::Face, ShapeType::Edge, ShapeType::Vertex] {
+            if session.subshape_count(&imported, kind)? != session.subshape_count(&solid, kind)? {
+                return Err(ModelError::new(
+                    "STEP source contains geometry outside its solid",
+                ));
+            }
+        }
+        Ok(solid)
+    }
+}
+
+impl ExecuteOperation for ReplacePlanarFaceOperation {
+    fn execute<'session>(
+        &self,
+        execution: &Execution<'_, 'session>,
+    ) -> Result<Shape<'session>, ModelError> {
+        let Execution {
+            session,
+            definitions,
+            parameters,
+            shapes,
+            ..
+        } = *execution;
+        let input = shape(shapes, &self.input)?;
+        let selected =
+            resolve_face_selector(session, input, &self.face, parameters, shapes, definitions)
+                .map_err(|error| error.context("replace planar face selector"))?;
+        let [face] = selected.as_slice() else {
+            return Err(ModelError::new(format!(
+                "replace planar face selector must match exactly one face, matched {}",
+                selected.len()
+            )));
+        };
+        let result = session.replace_planar_face(
+            input,
+            face,
+            vector(&self.origin, parameters, Dimension::Length)?,
+            vector(&self.normal, parameters, Dimension::Scalar)?,
+        )?;
+        one_solid(session, &result, "replace planar face")?;
+        Ok(result)
+    }
+}

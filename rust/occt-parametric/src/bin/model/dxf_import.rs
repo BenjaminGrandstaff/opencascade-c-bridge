@@ -28,19 +28,8 @@ fn default_feature() -> String {
 
 pub fn run(path: &OsString, destination: &OsString) -> Result<Value, Failure> {
     // The JSON-escaped text may be larger than the file it came from.
-    let limit = 2 * MAX_DXF_BYTES;
-    if path != "-" && fs::metadata(path).map_err(|e| failure("request", e))?.len() > limit as u64 {
-        return Err(failure("request", "DXF import request is too large"));
-    }
-    let mut json = Vec::new();
-    open_request(path)?
-        .take(limit as u64 + 1)
-        .read_to_end(&mut json)
-        .map_err(|e| failure("request", e))?;
-    if json.len() > limit {
-        return Err(failure("request", "DXF import request is too large"));
-    }
-    let request: Request = serde_json::from_slice(&json).map_err(|e| failure("request", e))?;
+    let request: Request =
+        read_limited_request(path, 2 * MAX_DXF_BYTES, "DXF import request is too large")?;
     if request.schema != REQUEST_SCHEMA {
         return Err(failure("request", format!("expected {REQUEST_SCHEMA}")));
     }

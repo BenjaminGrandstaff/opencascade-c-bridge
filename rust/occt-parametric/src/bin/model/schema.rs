@@ -16,6 +16,7 @@ pub const DOCUMENT_NAMES: &[&str] = &[
     "sketch_change",
     "view",
     "dxf_import",
+    "step_import",
 ];
 
 pub fn capabilities() -> Value {
@@ -32,7 +33,8 @@ pub fn capabilities() -> Value {
             "edit": {"args": ["--edit"], "request_schema": "edit", "destination": "directory"},
             "preview_edit": {"args": ["--preview-edit"], "request_schema": "edit", "destination": "directory"},
             "visualize": {"args": ["--visualize"], "request_schema": "view", "destination": "directory"},
-            "import_dxf": {"args": ["--import-dxf"], "request_schema": "dxf_import", "destination": "file"}
+            "import_dxf": {"args": ["--import-dxf"], "request_schema": "dxf_import", "destination": "file"},
+            "import_step": {"args": ["--import-step"], "request_schema": "step_import", "destination": "file"}
         }
     })
 }
@@ -53,6 +55,7 @@ pub fn document(name: &str) -> Option<Value> {
         "change" => serde_json::to_value(schemars::schema_for!(patch::Change)),
         "view" => serde_json::to_value(schemars::schema_for!(visualize::ViewRequest)),
         "dxf_import" => serde_json::to_value(schemars::schema_for!(dxf_import::Request)),
+        "step_import" => serde_json::to_value(schemars::schema_for!(step_import::Request)),
         _ => return None,
     }
     .expect("JSON Schema is serializable");
@@ -89,6 +92,9 @@ pub fn document(name: &str) -> Option<Value> {
         schema["properties"]["schema"] =
             json!({"type":"string","const":dxf_import::REQUEST_SCHEMA});
         schema["properties"]["feature_id"]["minLength"] = json!(1);
+    } else if name == "step_import" {
+        schema["properties"]["schema"] =
+            json!({"type":"string","const":step_import::REQUEST_SCHEMA});
     }
     Some(schema)
 }

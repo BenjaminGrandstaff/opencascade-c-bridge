@@ -320,6 +320,8 @@ pub enum FeatureOperation {
     RemoveFaces(RemoveFacesOperation),
     OffsetFaces(OffsetFacesOperation),
     MoveFaces(MoveFacesOperation),
+    StepSolid(StepSolidOperation),
+    ReplacePlanarFace(ReplacePlanarFaceOperation),
 }
 
 impl FeatureOperation {

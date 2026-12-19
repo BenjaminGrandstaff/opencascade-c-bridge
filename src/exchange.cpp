@@ -13,6 +13,7 @@
 #include <StlAPI_Writer.hxx>
 
 #include <cmath>
+#include <sstream>
 
 using namespace occt_bridge_internal;
 
@@ -38,6 +39,18 @@ occt_bridge_status_t store_checked_import(
         return status;
     }
     return store_shape(session, shape, out_shape);
+}
+
+occt_bridge_status_t transfer_step(
+    occt_bridge_session_t* session, STEPControl_Reader& reader, occt_bridge_shape_id_t* out_shape) {
+    if (reader.TransferRoots() == 0) {
+        return fail(session, OCCT_BRIDGE_IO_ERROR, "STEP file contains no transferable roots");
+    }
+    TopoDS_Shape shape = reader.OneShape();
+    if (shape.IsNull()) {
+        return fail(session, OCCT_BRIDGE_IO_ERROR, "STEP file contains no shape");
+    }
+    return store_checked_import(session, "STEP import", shape, out_shape);
 }
 
 }  // namespace
@@ -125,14 +138,27 @@ occt_bridge_status_t occt_bridge_step_load(
         if (reader.ReadFile(path) != IFSelect_RetDone) {
             return fail(session, OCCT_BRIDGE_IO_ERROR, "failed to read STEP file");
         }
-        if (reader.TransferRoots() == 0) {
-            return fail(session, OCCT_BRIDGE_IO_ERROR, "STEP file contains no transferable roots");
+        return transfer_step(session, reader, out_shape);
+    });
+}
+
+occt_bridge_status_t occt_bridge_step_load_data(
+    occt_bridge_session_t* session, const char* data, size_t length, occt_bridge_shape_id_t* out_shape) {
+    return guarded(session, [&] {
+        if (out_shape == nullptr) {
+            return fail(session, OCCT_BRIDGE_INVALID_ARGUMENT, "out_shape is null");
         }
-        TopoDS_Shape shape = reader.OneShape();
-        if (shape.IsNull()) {
-            return fail(session, OCCT_BRIDGE_IO_ERROR, "STEP file contains no shape");
+        *out_shape = OCCT_BRIDGE_INVALID_SHAPE_ID;
+        if (data == nullptr || length == 0 || length > 32 * 1024 * 1024) {
+            return fail(session, OCCT_BRIDGE_INVALID_ARGUMENT, "STEP data must contain 1 to 33554432 bytes");
         }
-        return store_checked_import(session, "STEP import", shape, out_shape);
+        const std::lock_guard<std::mutex> step_lock(step_mutex());
+        STEPControl_Reader reader;
+        std::istringstream stream(std::string(data, length));
+        if (reader.ReadStream("embedded.step", stream) != IFSelect_RetDone) {
+            return fail(session, OCCT_BRIDGE_IO_ERROR, "failed to read embedded STEP data");
+        }
+        return transfer_step(session, reader, out_shape);
     });
 }
 

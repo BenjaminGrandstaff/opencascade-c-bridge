@@ -40,6 +40,7 @@ add_library(
     src/draft.cpp
     src/offsets.cpp
     src/defeaturing.cpp
+    src/replace_face.cpp
     src/mirror.cpp
     src/inspection.cpp
     src/geometry_queries.cpp

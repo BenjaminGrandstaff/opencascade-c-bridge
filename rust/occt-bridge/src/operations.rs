@@ -260,6 +260,26 @@ impl Session {
         })
     }
 
+    /// Trims a solid to replace one planar face, retaining its history (ABI 87).
+    pub fn replace_planar_face<'a>(
+        &'a self,
+        shape: &Shape<'_>,
+        face: &Shape<'_>,
+        origin: Vec3,
+        normal: Vec3,
+    ) -> Result<Shape<'a>, BridgeError> {
+        self.selected_operation(shape, &[face], |ids, out| unsafe {
+            occt_bridge_replace_planar_face(
+                self.raw.as_ptr(),
+                shape.id,
+                ids[0],
+                origin.into(),
+                normal.into(),
+                out,
+            )
+        })
+    }
+
     pub fn translate<'a>(
         &'a self,
         shape: &Shape<'_>,

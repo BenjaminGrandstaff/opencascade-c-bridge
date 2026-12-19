@@ -137,6 +137,8 @@ macro_rules! with_feature_operation {
             $crate::FeatureOperation::RemoveFaces($op) => $body,
             $crate::FeatureOperation::OffsetFaces($op) => $body,
             $crate::FeatureOperation::MoveFaces($op) => $body,
+            $crate::FeatureOperation::StepSolid($op) => $body,
+            $crate::FeatureOperation::ReplacePlanarFace($op) => $body,
         }
     };
 }

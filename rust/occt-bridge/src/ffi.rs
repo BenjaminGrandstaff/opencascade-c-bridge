@@ -2,7 +2,7 @@
 
 use super::*;
 
-pub(crate) const ABI_VERSION: u32 = 86;
+pub(crate) const ABI_VERSION: u32 = 87;
 
 #[repr(C)]
 #[derive(Default)]
@@ -1016,6 +1016,14 @@ unsafe extern "C" {
         tolerance: f64,
         out: *mut RawShapeId,
     ) -> RawStatus;
+    pub(crate) fn occt_bridge_replace_planar_face(
+        session: *mut c_void,
+        shape: RawShapeId,
+        face: RawShapeId,
+        origin: RawVec3,
+        normal: RawVec3,
+        out: *mut RawShapeId,
+    ) -> RawStatus;
     pub(crate) fn occt_bridge_translate(
         session: *mut c_void,
         shape: RawShapeId,
@@ -1254,6 +1262,12 @@ unsafe extern "C" {
     pub(crate) fn occt_bridge_step_load(
         session: *mut c_void,
         path: *const c_char,
+        out: *mut RawShapeId,
+    ) -> RawStatus;
+    pub(crate) fn occt_bridge_step_load_data(
+        session: *mut c_void,
+        data: *const c_char,
+        length: usize,
         out: *mut RawShapeId,
     ) -> RawStatus;
     pub(crate) fn occt_bridge_stl_save(

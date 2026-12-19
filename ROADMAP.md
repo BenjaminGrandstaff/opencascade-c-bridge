@@ -8,11 +8,11 @@ tracks status and order.
 
 | Layer | Version | State |
 |---|---|---|
-| C ABI (`src/`, `include/`) | ABI 86 | Stable; exact version match required |
+| C ABI (`src/`, `include/`) | ABI 87 | Stable; exact version match required |
 | `occt-types` (shared value types) | — | No native dependency |
 | `occt-bridge` (safe Rust wrapper) | — | Covers the full ABI; re-exports `occt-types` |
-| `occt-parametric-core` (kernel-free engineering layer) | Schema 186 | Definitions, documents, solving and checks without OCCT |
-| `occt-parametric` (kernel regeneration) | Schema 186 | Active development; re-exports the core API |
+| `occt-parametric-core` (kernel-free engineering layer) | Schema 187 | Definitions, documents, solving and checks without OCCT |
+| `occt-parametric` (kernel regeneration) | Schema 187 | Active development; re-exports the core API |
 
 | Quality gate | Result | Command |
 |---|---|---|
@@ -24,6 +24,12 @@ tracks status and order.
 | Scale benchmarks | Current run: all 140 main Rust cases and the standalone document, sketch, solid, assembly and drawing suites pass; all model-command and MCP scale checks pass. Feature history: 100 walks through 10,000 reverse-ordered features in 0.126 s / 5 s. The runner now honors `CARGO_TARGET_DIR` for command checks. | `tools/bench/run.sh` |
 
 ## Done
+
+- Imported STEP editing (schema 187, ABI 87). `step_solid` embeds the supplier
+  source in the saved document. `replace_planar_face` trims one planar mount
+  to a new plane, maps the replaced face through operation history, and
+  rejects cuts that change unrelated faces. A guarded STEP revision can
+  regenerate an unchanged interface and reports the selector if it moves.
 
 - Joint hole callouts (schema 186 and ABI 86 unchanged): a hole callout can
   name a `joint_holes` feature.
@@ -4085,7 +4091,10 @@ sketch authoring UI and broader solver/geometry extensions remain separate work.
 Direct editing (schema 183) removes, offsets and moves faces without history.
 Open extensions: faster removal of many details, by removing each inside a box
 around it and applying all changes with one boolean (needs seam unification);
-replacing a face with another surface; and rotating moved details.
+outward and curved-surface face replacement; and rotating moved details.
+The first imported STEP workflow replaces planar mounting faces by trimming
+inward. Supplier source updates use guarded feature edits and explicit
+geometric anchors. See [imported solids and direct editing](docs/DIRECT_EDITING.md).
 
 The earlier geometry and assembly milestones are complete. Manufacturing
 product definition is the next general CAD priority; additional rib variants

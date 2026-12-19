@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define OCCT_BRIDGE_ABI_VERSION 86u
+#define OCCT_BRIDGE_ABI_VERSION 87u
 #define OCCT_BRIDGE_INVALID_SHAPE_ID UINT64_C(0)
 
 #if defined(_WIN32) && defined(OCCT_BRIDGE_BUILD_SHARED)
@@ -1037,6 +1037,14 @@ OCCT_BRIDGE_API occt_bridge_status_t occt_bridge_offset_faces(
     occt_bridge_shape_id_t* out_shape
 );
 
+/* Replaces one planar face of a solid by trimming it to a supplied plane (ABI 87).
+ * Only the selected face and its neighbors may change. The replacement must
+ * remove the entire selected face while retaining one connected solid.
+ */
+OCCT_BRIDGE_API occt_bridge_status_t occt_bridge_replace_planar_face(
+    occt_bridge_session_t* session, occt_bridge_shape_id_t shape, occt_bridge_shape_id_t face,
+    occt_bridge_vec3_t origin, occt_bridge_vec3_t normal, occt_bridge_shape_id_t* out_shape);
+
 /*
  * Thickens a sheet into a solid. The input is a face, a shell, or a compound
  * of them, and contains no solids. thickness is signed and nonzero: positive
@@ -1789,6 +1797,10 @@ OCCT_BRIDGE_API occt_bridge_status_t occt_bridge_step_load(
     const char* path,
     occt_bridge_shape_id_t* out_shape
 );
+
+/* Reads 1 to 33554432 bytes of STEP data without a filesystem path (ABI 87). */
+OCCT_BRIDGE_API occt_bridge_status_t occt_bridge_step_load_data(
+    occt_bridge_session_t* session, const char* data, size_t length, occt_bridge_shape_id_t* out_shape);
 
 /* STL mesh export. Deflections must be finite and positive. `binary` must be
  * 0 for ASCII STL or 1 for binary STL. */

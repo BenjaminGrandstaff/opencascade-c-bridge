@@ -114,3 +114,60 @@ impl OperationDefinition for MoveFacesOperation {
         Some(&self.input)
     }
 }
+
+/// Maximum UTF-8 byte count of an embedded STEP source.
+pub const MAX_EMBEDDED_STEP_BYTES: usize = 32 * 1024 * 1024;
+
+/// A single solid from embedded ISO 10303-21 STEP text (schema 187).
+/// The document holds the source bytes for repeatable regeneration.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StepSolidOperation {
+    #[schemars(length(min = 1, max = MAX_EMBEDDED_STEP_BYTES))]
+    pub step: String,
+}
+
+impl OperationDefinition for StepSolidOperation {
+    fn dependencies(&self) -> Vec<&str> {
+        Vec::new()
+    }
+
+    fn collect_parameters<'a>(&'a self, _: &mut HashSet<&'a str>) {}
+}
+
+/// Trim a single solid to a new plane that replaces the selected planar face.
+/// The replace operation may trim adjacent faces while retaining their identity.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ReplacePlanarFaceOperation {
+    pub input: String,
+    pub face: FaceSelector,
+    /// A point on the replacement plane, in length units.
+    pub origin: VectorExpr,
+    /// Nonzero dimensionless plane normal.
+    pub normal: VectorExpr,
+}
+
+impl OperationDefinition for ReplacePlanarFaceOperation {
+    fn dependencies(&self) -> Vec<&str> {
+        input_and_faces(&self.input, std::slice::from_ref(&self.face))
+    }
+
+    fn collect_parameters<'a>(&'a self, names: &mut HashSet<&'a str>) {
+        collect_face_selector_parameters(&self.face, names);
+        collect_vector_parameters(&self.origin, names);
+        collect_vector_parameters(&self.normal, names);
+    }
+
+    fn reference_names<'a>(&'a self, names: &mut Vec<(&'a str, ReferenceUse)>) {
+        self.face.names(names);
+    }
+
+    fn topology_inputs(&self) -> Vec<&str> {
+        vec![&self.input]
+    }
+
+    fn primary_input(&self) -> Option<&str> {
+        Some(&self.input)
+    }
+}

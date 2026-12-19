@@ -1,4 +1,80 @@
-# Direct editing
+# Imported solids and direct editing
+
+## Start a model from a STEP solid
+
+Use `occt-model --import-step` to validate a single STEP solid and save it as
+an editable model. The command uses `part_id` for the family and its first
+instance, adds a `source` feature, and reports the solid's exact bounds and
+volume on stderr.
+
+```sh
+jq -n --rawfile step supplier.step \
+  '{schema: "occb-step-import-v1", part_id: "housing", step: $step}' |
+  occt-model --import-step - housing.model.json
+```
+
+The destination must be a new file. The import accepts up to 32 MiB of STEP
+text and requires one valid solid. The saved schema 187 document embeds that
+text in `family.features[0].operation.step_solid.step`. This lets the engine
+rebuild the solid after the supplier file is moved or updated. Use the
+`source` feature wherever a solid input or model output is needed. This
+workflow imports solid geometry and topology.
+
+## Replace a planar mounting face
+
+`replace_planar_face` takes a single planar face selector and a replacement
+plane in the family's coordinates. The plane's `origin` is a length vector
+and its `normal` is a dimensionless vector. The engine chooses the normal's
+sign to keep the material on the selected face's interior side.
+
+Here a selector anchors the supplier's original top face near
+`(20, 15, 20)` mm. The replacement is the plane `z = 15 + 0.1x`.
+
+```json
+{
+  "id": "mounting_face",
+  "operation": {
+    "replace_planar_face": {
+      "input": "source",
+      "face": {
+        "nearest_center": {
+          "target": {"literal": {
+            "x": {"value": 20, "dimension": "length", "unit": "millimeter"},
+            "y": {"value": 15, "dimension": "length", "unit": "millimeter"},
+            "z": {"value": 20, "dimension": "length", "unit": "millimeter"}
+          }},
+          "maximum_distance": {"literal": {"value": 0.01, "dimension": "length", "unit": "millimeter"}}
+        }
+      },
+      "origin": {"literal": {
+        "x": {"value": 0, "dimension": "length", "unit": "millimeter"},
+        "y": {"value": 0, "dimension": "length", "unit": "millimeter"},
+        "z": {"value": 15, "dimension": "length", "unit": "millimeter"}
+      }},
+      "normal": {"literal": {
+        "x": {"value": -0.1, "dimension": "scalar", "unit": null},
+        "y": {"value": 0, "dimension": "scalar", "unit": null},
+        "z": {"value": 1, "dimension": "scalar", "unit": null}
+      }}
+    }
+  }
+}
+```
+
+The operation trims inward. It must remove the entire old face, trim only
+adjacent faces, and leave one valid solid. It rejects outward extensions,
+curved targets, and cuts that remove other faces or leave multiple solids.
+Persistent face selectors follow the trimmed neighboring faces and the
+replacement face. Boundary edges that disappear have no replacement.
+
+To try a new supplier revision, use a guarded
+[`replace_feature` edit](../tools/model/README.md#edit-and-repair-loop)
+with the previous `step_solid` feature as `expected`. A geometric anchor
+with a tight tolerance can match an unchanged interface even if the rest of
+the part changed. A missed or ambiguous face selector names the failed edit
+in the regeneration report. The last accepted model is still available.
+
+## Other direct face edits
 
 Schema 183 adds three features that change a solid's faces directly instead
 of editing the features that made them. They work on any solid, including an

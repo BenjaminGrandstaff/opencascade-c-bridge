@@ -586,6 +586,21 @@ impl Session {
         Ok(self.shape(shape))
     }
 
+    /// Imports embedded STEP data without opening a path (ABI 87).
+    pub fn load_step_data(&self, data: &[u8]) -> Result<Shape<'_>, BridgeError> {
+        let mut shape = 0;
+        // SAFETY: The input slice and output pointer remain valid for the call.
+        self.check(unsafe {
+            occt_bridge_step_load_data(
+                self.raw.as_ptr(),
+                data.as_ptr().cast(),
+                data.len(),
+                &mut shape,
+            )
+        })?;
+        Ok(self.shape(shape))
+    }
+
     /// Tessellates a shape and exports it as STL. STL contains triangles only;
     /// it does not preserve exact CAD geometry, topology, or operation history.
     pub fn save_stl(

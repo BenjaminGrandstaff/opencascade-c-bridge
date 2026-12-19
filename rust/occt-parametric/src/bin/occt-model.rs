@@ -13,6 +13,8 @@ mod render;
 mod report;
 #[path = "model/schema.rs"]
 mod schema;
+#[path = "model/step_import.rs"]
+mod step_import;
 #[path = "model/view_data/mod.rs"]
 mod view_data;
 #[path = "model/view_svg.rs"]
@@ -134,6 +136,30 @@ fn read_request<T: DeserializeOwned>(source: &OsStr) -> Result<T, Failure> {
     serde_json::from_str(&json).map_err(|e| failure("request", e))
 }
 
+fn read_limited_request<T: DeserializeOwned>(
+    source: &OsStr,
+    limit: usize,
+    too_large: &'static str,
+) -> Result<T, Failure> {
+    if source != "-"
+        && fs::metadata(source)
+            .map_err(|e| failure("request", e))?
+            .len()
+            > limit as u64
+    {
+        return Err(failure("request", too_large));
+    }
+    let mut json = Vec::new();
+    open_request(source)?
+        .take(limit as u64 + 1)
+        .read_to_end(&mut json)
+        .map_err(|e| failure("request", e))?;
+    if json.len() > limit {
+        return Err(failure("request", too_large));
+    }
+    serde_json::from_slice(&json).map_err(|e| failure("request", e))
+}
+
 fn main() -> ExitCode {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     if let [flag] = args.as_slice()
@@ -163,6 +189,9 @@ fn main() -> ExitCode {
         [flag, request, destination] if flag == "--inspect" => inspect::run(request, destination),
         [flag, request, destination] if flag == "--import-dxf" => {
             dxf_import::run(request, destination)
+        }
+        [flag, request, destination] if flag == "--import-step" => {
+            step_import::run(request, destination)
         }
         [flag, request, destination] if flag == "--preview-edit" => {
             patch::preview(request, destination)

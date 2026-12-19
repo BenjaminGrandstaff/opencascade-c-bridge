@@ -8,16 +8,16 @@ models with `occt-model` and its MCP server. The companion
 [OCCT Studio](https://github.com/BenjaminGrandstaff/occt-studio) provides
 interactive editing in the browser.
 
-The current C ABI version is **86** and the document schema is **186**.
+The current C ABI version is **87** and the document schema is **187**.
 
 ## Status
 
 | Layer | Version | State |
 |---|---|---|
-| C ABI (`src/`, `include/`) | ABI 86 | Stable; exact version match required |
-| `occt-bridge` (safe Rust wrapper) | ABI 86 | Covers the full ABI |
-| `occt-parametric-core` (kernel-free) | Schema 186 | Definitions, documents, solving and checks without OCCT |
-| `occt-parametric` (kernel regeneration) | Schema 186 | Active development |
+| C ABI (`src/`, `include/`) | ABI 87 | Stable; exact version match required |
+| `occt-bridge` (safe Rust wrapper) | ABI 87 | Covers the full ABI |
+| `occt-parametric-core` (kernel-free) | Schema 187 | Definitions, documents, solving and checks without OCCT |
+| `occt-parametric` (kernel regeneration) | Schema 187 | Active development |
 | [OCCT Studio](https://github.com/BenjaminGrandstaff/occt-studio) | — | Browser client for the local model API |
 
 Tests: C 8/8, bridge 221, parametric core 86, kernel 829, example order scan 1, view command 110,
@@ -27,6 +27,11 @@ and model-command publication, with enforced time budgets. Formatting and Clippy
 gate results and history live in [the roadmap](ROADMAP.md#current-status).
 
 Recently landed:
+
+- **Imported STEP editing (schema 187, ABI 87):** use `occt-model --import-step`
+  to start a model from one STEP solid, then replace a planar mounting face by trimming to a new plane.
+  Downstream face references follow the edit, and guarded source updates
+  report failed selections. [Imported solids and direct editing](docs/DIRECT_EDITING.md)
 
 - **Joint hole callouts:** drawing hole callouts can name a fastened joint's
   holes in a part (`4× Ø4.200 mm FULL DIA DEPTH 10.600 mm; … THREAD M5x0.8`),

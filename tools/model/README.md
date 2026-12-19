@@ -26,13 +26,14 @@ schema `occb-model-capabilities-v1`. It lists the current document schema
 version, CLI version, supported operations, and available schema names.
 Each operation supplies `args` to place before the request and destination,
 its `request_schema` name to pass to `occt-model --schema NAME`, and whether
-the destination is a new file or directory. For example, DXF import uses
-`occt-model --schema dxf_import` for its request format.
+the destination is a new file or directory. STEP and DXF import expose
+`step_import` and `dxf_import` as their request schema names.
 
 Pass `-` in the request position to send one UTF-8 JSON document on standard
 input. Close the input after sending it. This works for builds, `--inspect`,
-`--edit`, `--preview-edit`, `--visualize`, and `--import-dxf`. Each
-command still takes a destination path for its results.
+`--edit`, `--preview-edit`, `--visualize`, `--import-dxf`, and
+`--import-step`. Each command takes a destination path for its results.
+STEP import writes an editable model for a single solid. [Imported solids and direct editing](../../docs/DIRECT_EDITING.md#start-a-model-from-a-step-solid)
 
 A Python caller can read the build report and exit status from the process.
 
@@ -61,7 +62,7 @@ results to decide whether to revise the request.
 ```json
 {
   "schema": "occb-model-request-v1",
-  "model": { "schema_version": 186, "...": "complete ModelDocument" },
+  "model": { "schema_version": 187, "...": "complete ModelDocument" },
   "outputs": [{ "instance": "bracket", "output": "body" }],
   "edits": [{
     "instance": "bracket",
