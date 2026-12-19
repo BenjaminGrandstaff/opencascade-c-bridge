@@ -1,5 +1,30 @@
 // CI for opencascade-c-bridge. Each build runs in a temporary Kubernetes pod on
 // Fedora 44, the same base as tools/coverage and tools/cpp-lint.
+// The status credential is a Secret Text token with Commit statuses: write on this repo.
+def publishGitHubStatus(String state, String result) {
+  catchError(buildResult: 'SUCCESS', stageResult: 'UNSTABLE', catchInterruptions: false,
+      message: "Could not report Jenkins build #${env.BUILD_NUMBER} to GitHub") {
+    withCredentials([string(credentialsId: 'opencascade-github-status', variable: 'GITHUB_STATUS_TOKEN')]) {
+      withEnv(["GITHUB_STATUS_STATE=${state}", "GITHUB_STATUS_RESULT=${result}"]) {
+        sh(label: 'Report build status to GitHub', script: '''
+          set +x
+          payload=$(printf '{"state":"%s","context":"ci/jenkins/opencascade-c-bridge","description":"Jenkins build #%s: %s"}' \
+            "$GITHUB_STATUS_STATE" "$BUILD_NUMBER" "$GITHUB_STATUS_RESULT")
+          curl --fail --silent --show-error --output /dev/null \
+            --connect-timeout 5 --max-time 15 --retry 2 --retry-max-time 40 \
+            --request POST --config - \
+            --header 'Accept: application/vnd.github+json' \
+            --header 'Content-Type: application/json' \
+            --data "$payload" \
+            "https://api.github.com/repos/BenjaminGrandstaff/opencascade-c-bridge/statuses/$OPENCASCADE_CI_SHA" <<AUTH
+header = "Authorization: Bearer $GITHUB_STATUS_TOKEN"
+AUTH
+        ''')
+      }
+    }
+  }
+}
+
 pipeline {
   agent {
     kubernetes {
@@ -48,7 +73,12 @@ spec:
 
   stages {
     stage('Checkout') {
-      steps { checkout scm }
+      steps {
+        script {
+          env.OPENCASCADE_CI_SHA = checkout(scm).GIT_COMMIT
+          publishGitHubStatus('pending', 'running')
+        }
+      }
     }
 
     stage('Toolchain') {
@@ -166,6 +196,18 @@ LOGIN
             echo "Published $section/$PUBLISH_PATH/$version/$name"
             echo "SHA256 $(sha256sum opencascade-c-bridge-*-"$PLATFORM".tar.gz | cut -d' ' -f1)"
           '''
+        }
+      }
+    }
+  }
+
+  post {
+    cleanup {
+      script {
+        if (env.OPENCASCADE_CI_SHA) {
+          String result = currentBuild.currentResult
+          String state = [SUCCESS: 'success', FAILURE: 'failure', UNSTABLE: 'failure'].get(result, 'error')
+          publishGitHubStatus(state, result)
         }
       }
     }
