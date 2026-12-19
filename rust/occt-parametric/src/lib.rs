@@ -53,12 +53,12 @@ pub use assembly::InstanceGraphStepExport;
 pub use drawing::{DrawingDefinitionInspection, DrawingDefinitionRendering, DrawingStepPmi};
 pub use features::PartInstanceHoles;
 pub use features::PartInstanceProjection;
-pub use features::PartInstanceSupport;
 pub use features::{
     LoftProfileCheck, LoftProfileIssue, LoftProfileReport, LoftStationRegionCheck,
     ResolvedLoftEndTangent, ResolvedLoftProfileSeam, diagnose_loft_profiles,
 };
 pub use features::{PartInstanceFasteners, PlacedJoint, joint_hole_callouts};
+pub use features::{PartInstanceSupport, geometry_datums};
 pub use graph::InstanceGraphPatternEdits;
 pub use graph::InstanceGraphRegeneration;
 pub(crate) use graph::InstanceGraphRegenerationInternal;

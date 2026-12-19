@@ -271,8 +271,10 @@ The same tools support guarded assembly configuration changes and verification
 of several configurations in one request. See [assembly configurations](README.md#edit-assembly-configurations).
 Use the same edit request to move instances and solve datum mates.
 See [placements and mates](README.md#edit-placements-and-mates).
-When a planar STEP mate breaks, the preview can return face candidates and
-guarded datum changes. See [guided repair for STEP mates](README.md#guided-repair-for-step-mates).
+Use `configuration_placement_solves` to solve and verify several variants in a single guarded edit.
+See [multi-configuration placement solving](README.md#solve-several-configurations-in-one-edit).
+When a STEP mate breaks, preview can return planar face or circular bore-rim
+candidates with guarded datum changes. See [guided repair for STEP mates](README.md#guided-repair-for-step-mates).
 
 ```json
 {

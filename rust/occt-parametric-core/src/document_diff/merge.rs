@@ -197,7 +197,7 @@ fn dictionary(path: &[DocumentPathSegment]) -> bool {
         || matches!(path, [DocumentPathSegment::Field(instances), DocumentPathSegment::Entity(_), DocumentPathSegment::Field(variant), DocumentPathSegment::Field(overrides)]
             if instances == "instances" && matches!(variant.as_str(), "base" | "clone") && overrides == "overrides")
         || matches!(path, [DocumentPathSegment::Field(assembly), DocumentPathSegment::Field(configurations), DocumentPathSegment::Entity(_), DocumentPathSegment::Field(overrides)]
-            if assembly == "assembly" && configurations == "configurations" && overrides == "overrides")
+            if assembly == "assembly" && configurations == "configurations" && matches!(overrides.as_str(), "overrides" | "placements" | "relationships"))
         || matches!(path, [DocumentPathSegment::Field(assembly), DocumentPathSegment::Field(configurations), DocumentPathSegment::Entity(_), DocumentPathSegment::Field(overrides), DocumentPathSegment::Field(_)]
             if assembly == "assembly" && configurations == "configurations" && overrides == "overrides")
 }

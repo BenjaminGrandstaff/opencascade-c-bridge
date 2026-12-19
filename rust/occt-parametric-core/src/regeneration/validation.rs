@@ -141,14 +141,19 @@ pub fn validate_definition(definition: &FamilyDefinition) -> Result<(), ModelErr
     )?;
     validate_traces(definition, &feature_ids, &parameter_ids)?;
     for datum in &definition.datums {
-        let Some((input, selectors)) = datum.kind.faces() else {
-            continue;
-        };
-        let mut used = vec![input];
+        let mut used = Vec::new();
         let mut names = Vec::new();
-        for selector in selectors {
-            selector.dependencies(&mut used);
-            selector.names(&mut names);
+        if let Some((input, selectors)) = datum.kind.faces() {
+            used.push(input);
+            for selector in selectors {
+                selector.dependencies(&mut used);
+                selector.names(&mut names);
+            }
+        }
+        if let Some((input, edge)) = datum.kind.circular_edge() {
+            used.push(input);
+            edge.dependencies(&mut used);
+            edge.names(&mut names);
         }
         if let Some(unknown) = used.iter().find(|id| !feature_ids.contains(*id)) {
             return Err(ModelError::new(format!(

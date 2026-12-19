@@ -101,6 +101,20 @@ impl<'definition> InstanceGraph<'definition> {
             .ok_or_else(|| ModelError::new(format!("unknown configuration '{id}'")))
     }
 
+    pub fn set_configuration_placement(
+        &mut self,
+        configuration: &str,
+        instance: &str,
+        placement: Placement,
+    ) -> Result<(), ModelError> {
+        self.require_instance(instance)?;
+        placement.normalized()?;
+        self.configuration_mut(configuration)?
+            .placements
+            .insert(instance.to_owned(), placement);
+        Ok(())
+    }
+
     pub fn require_instance(&self, instance: &str) -> Result<(), ModelError> {
         if self.nodes.contains_key(instance) {
             Ok(())
@@ -119,6 +133,7 @@ impl<'definition> InstanceGraph<'definition> {
             .overrides
             .keys()
             .chain(&configuration.suppressed)
+            .chain(configuration.placements.keys())
             .find(|instance| !self.nodes.contains_key(instance.as_str()))
         {
             return Err(ModelError::new(format!(
@@ -127,6 +142,33 @@ impl<'definition> InstanceGraph<'definition> {
         }
         let mut configured = self.clone();
         configured.assembly.active_configuration = Some(id.to_owned());
+        for placement in configuration.placements.values() {
+            placement
+                .normalized()
+                .map_err(|err| err.context(&format!("configuration '{id}'")))?;
+        }
+        for (mate_id, mate) in &configuration.relationships {
+            match mate {
+                Some(mate) if !mate_id.is_empty() && mate.id == *mate_id => configured
+                    .validate_relationship(mate)
+                    .map_err(|err| err.context(&format!("configuration '{id}'")))?,
+                Some(_) => {
+                    return Err(ModelError::new(format!(
+                        "relationship key '{mate_id}' must match a nonempty ID in configuration '{id}'"
+                    )));
+                }
+                None if self
+                    .assembly
+                    .relationships
+                    .iter()
+                    .any(|base| base.id == *mate_id) => {}
+                None => {
+                    return Err(ModelError::new(format!(
+                        "configuration '{id}' disables unknown base relationship '{mate_id}'"
+                    )));
+                }
+            }
+        }
         let mut resolutions = HashMap::new();
         for instance in self.nodes.keys() {
             let resolved = configured.resolve_cached(instance, &mut resolutions)?;

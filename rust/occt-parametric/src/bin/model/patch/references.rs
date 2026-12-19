@@ -49,16 +49,6 @@ impl Checks<'_> {
             report["reference_checks_passed"] = json!(self.passed);
         }
     }
-
-    pub(super) fn attach_failure(&self, mut error: Failure) -> Failure {
-        if !self.rows.is_empty() {
-            if error.details.is_null() {
-                error.details = json!({});
-            }
-            self.attach(&mut error.details);
-        }
-        error
-    }
 }
 
 #[derive(Serialize)]
@@ -235,10 +225,9 @@ fn datum(
             message: format!("unknown datum '{name}'"),
         };
     };
-    let result = if datum.kind.is_plane() {
+    let result = if datum.kind.is_plane() || datum.kind.circular_edge().is_some() {
         let planes = planes.get_or_insert_with(|| {
-            part.datum_planes(session, generated)
-                .map(|rows| rows.into_iter().collect())
+            geometry_datums(part, session, generated).map(|rows| rows.into_iter().collect())
         });
         match planes {
             Ok(rows) => rows.get(name).expect("indexed plane datum").clone(),

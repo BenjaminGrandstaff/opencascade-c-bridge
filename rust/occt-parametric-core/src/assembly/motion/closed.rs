@@ -49,7 +49,7 @@ fn validate_roles(
     options.joint_solver.checked()?;
     let entries = free
         .len()
-        .checked_add(graph.assembly.relationships.len())
+        .checked_add(graph.assembly.effective_relationships().len())
         .and_then(|per_sample| per_sample.checked_mul(study.samples.len()))
         .and_then(|count| {
             study.samples.iter().try_fold(count, |total, sample| {

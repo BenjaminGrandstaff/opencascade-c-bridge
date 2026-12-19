@@ -52,6 +52,43 @@ impl PlaneFaces for GeneratedFaces<'_, '_> {
             .path_station(path, fraction)
             .map_err(|e| ModelError::new(format!("path plane on '{input}': {e}")))
     }
+
+    fn circular_edge_axis(
+        &self,
+        input: &str,
+        edge: &EdgeSelector,
+    ) -> Result<(Vec3, Vec3), ModelError> {
+        let source = shape(self.shapes, input)?;
+        let edges = resolve_edge_selector(
+            self.session,
+            source,
+            edge,
+            self.parameters,
+            self.shapes,
+            self.definitions,
+        )?;
+        let [edge] = edges.as_slice() else {
+            let issue = if edges.is_empty() {
+                SelectionIssue::Missing
+            } else {
+                SelectionIssue::Ambiguous
+            };
+            return Err(ModelError::selection(
+                issue,
+                format!(
+                    "circular edge axis on '{input}' must select one edge (selected {})",
+                    edges.len()
+                ),
+            ));
+        };
+        let circle = circular_edge_geometry(self.session, edge)?.ok_or_else(|| {
+            ModelError::selection(
+                SelectionIssue::Missing,
+                format!("the selected edge on '{input}' is no longer circular"),
+            )
+        })?;
+        Ok((circle.center, circle.direction))
+    }
 }
 
 /// The plane a sketch is drawn on: its face support, or its datum plane
@@ -217,25 +254,45 @@ impl PartInstanceSupport for PartInstance<'_> {
         session: &Session,
         generated: &GeneratedResult<'_>,
     ) -> Result<DatumPlanes, ModelError> {
-        let parameters = self.resolved_parameters()?;
-        let definitions = Features::new(self.definition);
-        let faces = GeneratedFaces {
-            session,
-            parameters: &parameters,
-            shapes: &generated.shapes,
-            definitions: &definitions,
-        };
-        Ok(self
-            .definition
-            .datums
-            .iter()
-            .filter(|datum| datum.kind.is_plane())
-            .map(|datum| {
-                (
-                    datum.id.clone(),
-                    cached_plane(&definitions, &datum.id, &parameters, &faces, 0),
-                )
-            })
-            .collect())
+        filtered_datums(self, session, generated, DatumKind::is_plane)
     }
+}
+
+/// Planes and circular-edge axes that can use generated local geometry.
+pub fn geometry_datums(
+    part: &PartInstance<'_>,
+    session: &Session,
+    generated: &GeneratedResult<'_>,
+) -> Result<DatumPlanes, ModelError> {
+    filtered_datums(part, session, generated, |kind| {
+        kind.is_plane() || kind.circular_edge().is_some()
+    })
+}
+
+fn filtered_datums(
+    part: &PartInstance<'_>,
+    session: &Session,
+    generated: &GeneratedResult<'_>,
+    include: impl Fn(&DatumKind) -> bool,
+) -> Result<DatumPlanes, ModelError> {
+    let parameters = part.resolved_parameters()?;
+    let definitions = Features::new(part.definition);
+    let faces = GeneratedFaces {
+        session,
+        parameters: &parameters,
+        shapes: &generated.shapes,
+        definitions: &definitions,
+    };
+    Ok(part
+        .definition
+        .datums
+        .iter()
+        .filter(|datum| include(&datum.kind))
+        .map(|datum| {
+            (
+                datum.id.clone(),
+                cached_plane(&definitions, &datum.id, &parameters, &faces, 0),
+            )
+        })
+        .collect())
 }

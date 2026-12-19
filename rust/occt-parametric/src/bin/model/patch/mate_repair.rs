@@ -1,10 +1,10 @@
-//! Reviewable planar face choices for a failed STEP-backed mate endpoint.
+//! Reviewable face or bore-rim choices for a failed STEP-backed mate endpoint.
 use super::*;
 use occt_bridge::{Shape, ShapeType, Vec3};
 
 const MAX_TARGETS: usize = 4;
 const MAX_CANDIDATES: usize = 8;
-const FACE_SCAN_LIMIT: usize = 2048;
+const TOPOLOGY_SCAN_LIMIT: usize = 2048;
 const SELECTOR_TOLERANCE_MM: f64 = 0.01;
 
 pub(super) struct Guidance<'model, 'session> {
@@ -72,13 +72,14 @@ impl<'model, 'session> Guidance<'model, 'session> {
         let datum = datum_chain(&datum_index(&part.definition.datums), &endpoint.datum)
             .into_iter()
             .last()?;
-        let DatumKind::FacePlane {
-            input,
-            face,
-            distance,
-        } = &datum.kind
-        else {
-            return None;
+        let (input, selector) = match &datum.kind {
+            DatumKind::FacePlane { input, face, .. } => {
+                (input, Selector::Face(face.as_ref().clone()))
+            }
+            DatumKind::CircularEdgeAxis { input, edge } => {
+                (input, Selector::Edge(edge.as_ref().clone()))
+            }
+            _ => return None,
         };
         if !part.definition.features.iter().any(|feature| {
             feature.id == *input && matches!(feature.operation, FeatureOperation::StepSolid(_))
@@ -89,7 +90,7 @@ impl<'model, 'session> Guidance<'model, 'session> {
             .chain(&self.original.additional_families)
             .find(|family| family.id == part.definition.id)
             .and_then(|family| family.datums.iter().find(|prior| prior.id == datum.id));
-        let accepted_plane = self.accepted.as_ref().and_then(|accepted| {
+        let accepted_datum = self.accepted.as_ref().and_then(|accepted| {
             self.accepted_datums
                 .local(accepted, &DatumRef::new(&endpoint.instance, &datum.id))
                 .ok()
@@ -102,59 +103,68 @@ impl<'model, 'session> Guidance<'model, 'session> {
             let shape = generated.shape(input).ok_or_else(|| {
                 ModelError::new(format!("STEP output '{input}' was not generated"))
             })?;
-            let total = self.session.subshape_count(shape, ShapeType::Face)?;
-            if total > FACE_SCAN_LIMIT {
+            let shape_type = selector.shape_type();
+            let total = self.session.subshape_count(shape, shape_type)?;
+            if total > TOPOLOGY_SCAN_LIMIT {
                 return Err(ModelError::new(format!(
-                    "STEP output has {total} faces; automatic repair scans up to {FACE_SCAN_LIMIT}"
+                    "STEP output has {total} {shape_type:?} subshapes; guided repair scans up to {TOPOLOGY_SCAN_LIMIT}"
                 )));
             }
-            let matches = part
-                .select_faces(self.session, &generated, input, face)
-                .ok();
-            let (source, faces) = match matches {
-                Some(matches) if !matches.is_empty() => ("selector_matches", matches),
-                _ => (
-                    "step_output",
-                    self.session.subshapes(shape, ShapeType::Face)?,
-                ),
+            let (source, shapes) = match selector.select(&part, self.session, &generated, input) {
+                Ok(matches) if !matches.is_empty() => ("selector_matches", matches),
+                _ => ("step_output", self.session.subshapes(shape, shape_type)?),
             };
-            let mut planar = Vec::new();
-            for shape in faces {
-                if self.session.face_is_planar(&shape)? {
-                    planar.push(Candidate {
-                        center: self.session.center_of_mass(&shape)?,
-                        normal: self.session.face_normal(&shape)?,
-                        area: self.session.surface_area(&shape)?,
-                        shape,
-                    });
+            let mut found = Vec::new();
+            for shape in shapes {
+                if let Some(candidate) = Candidate::measure(self.session, shape, shape_type)? {
+                    found.push(candidate);
                 }
             }
-            planar.sort_by(|left, right| left.cmp(right, accepted_plane));
-            let candidates: Result<Vec<_>, ModelError> = planar.iter().take(MAX_CANDIDATES).map(|candidate| {
-                let center = candidate.center;
-                let selector = FaceSelector::NearestCenter {
-                    target: VectorExpr::Literal(VectorQuantity::lengths(center.x, center.y, center.z, LengthUnit::Millimeter)),
-                    maximum_distance: ScalarExpr::Literal(Quantity::length(SELECTOR_TOLERANCE_MM, LengthUnit::Millimeter)),
-                };
-                let mut choice = json!({"center_mm": coordinates(center), "normal": coordinates(candidate.normal), "area_mm2": candidate.area});
-                let selected = part.select_faces(self.session, &generated, input, &selector);
-                if let Ok(selected) = selected && let [face] = selected.as_slice()
-                    && self.session.is_same(face, &candidate.shape)? {
-                    let replacement = DatumDefinition {id: datum.id.clone(), kind: DatumKind::FacePlane {
-                        input: input.clone(), face: Box::new(selector), distance: distance.clone(),
-                    }};
+            found.sort_by(|left, right| left.cmp(right, accepted_datum));
+            let mut candidates = Vec::new();
+            for candidate in found.iter().take(MAX_CANDIDATES) {
+                let selector = candidate.selector();
+                let mut choice = candidate.report();
+                let selected = selector.select(&part, self.session, &generated, input);
+                if let Ok(selected) = selected
+                    && let [shape] = selected.as_slice()
+                    && self.session.is_same(shape, &candidate.shape)?
+                {
+                    let kind = match (&datum.kind, selector) {
+                        (DatumKind::FacePlane { distance, .. }, Selector::Face(face)) => {
+                            DatumKind::FacePlane {
+                                input: input.clone(),
+                                face: Box::new(face),
+                                distance: distance.clone(),
+                            }
+                        }
+                        (_, Selector::Edge(edge)) => DatumKind::CircularEdgeAxis {
+                            input: input.clone(),
+                            edge: Box::new(edge),
+                        },
+                        _ => unreachable!("face measurement retains the datum kind"),
+                    };
+                    let replacement = DatumDefinition {
+                        id: datum.id.clone(),
+                        kind,
+                    };
                     choice["change"] = match original_datum {
-                        Some(expected) => json!({"action": "replace_datum", "family": part.definition.id, "expected": expected, "datum": replacement}),
-                        None => json!({"action": "add_datum", "family": part.definition.id, "datum": replacement}),
+                        Some(expected) => {
+                            json!({"action": "replace_datum", "family": part.definition.id, "expected": expected, "datum": replacement})
+                        }
+                        None => {
+                            json!({"action": "add_datum", "family": part.definition.id, "datum": replacement})
+                        }
                     };
                 } else {
-                    choice["message"] = json!("a centroid selector does not uniquely identify this face");
+                    choice["message"] =
+                        json!("a centroid selector does not uniquely identify this candidate");
                 }
-                Ok(choice)
-            }).collect();
+                candidates.push(choice);
+            }
             row["source"] = json!(source);
-            row["candidate_count"] = json!(planar.len());
-            row["candidates"] = json!(candidates?);
+            row["candidate_count"] = json!(found.len());
+            row["candidates"] = json!(candidates);
             Ok::<_, ModelError>(())
         })();
         if let Err(error) = result {
@@ -164,33 +174,148 @@ impl<'model, 'session> Guidance<'model, 'session> {
     }
 }
 
+enum Selector {
+    Face(FaceSelector),
+    Edge(EdgeSelector),
+}
+
+impl Selector {
+    fn shape_type(&self) -> ShapeType {
+        match self {
+            Self::Face(_) => ShapeType::Face,
+            Self::Edge(_) => ShapeType::Edge,
+        }
+    }
+
+    fn select<'session>(
+        &self,
+        part: &PartInstance<'_>,
+        session: &'session Session,
+        generated: &GeneratedResult<'session>,
+        input: &str,
+    ) -> Result<Vec<Shape<'session>>, ModelError> {
+        match self {
+            Self::Face(face) => part.select_faces(session, generated, input, face),
+            Self::Edge(edge) => part.select_edges(session, generated, input, edge),
+        }
+    }
+}
+
 struct Candidate<'session> {
     center: Vec3,
-    normal: Vec3,
-    area: f64,
+    direction: Vec3,
+    centroid: Vec3,
+    measure: Measure,
     shape: Shape<'session>,
 }
 
+enum Measure {
+    Area(f64),
+    Radius(f64),
+}
+
 impl Candidate<'_> {
+    fn measure<'session>(
+        session: &Session,
+        shape: Shape<'session>,
+        shape_type: ShapeType,
+    ) -> Result<Option<Candidate<'session>>, ModelError> {
+        if shape_type == ShapeType::Edge {
+            let Some(circle) = circular_edge_geometry(session, &shape)? else {
+                return Ok(None);
+            };
+            return Ok(Some(Candidate {
+                center: circle.center,
+                direction: circle.direction,
+                centroid: session.center_of_mass(&shape)?,
+                measure: Measure::Radius(circle.radius_mm),
+                shape,
+            }));
+        }
+        if !session.face_is_planar(&shape)? {
+            return Ok(None);
+        }
+        let center = session.center_of_mass(&shape)?;
+        Ok(Some(Candidate {
+            center,
+            direction: session.face_normal(&shape)?,
+            centroid: center,
+            measure: Measure::Area(session.surface_area(&shape)?),
+            shape,
+        }))
+    }
+
+    fn report(&self) -> Value {
+        let center = coordinates(self.center);
+        let direction = coordinates(self.direction);
+        match self.measure {
+            Measure::Area(area) => {
+                json!({"center_mm": center, "normal": direction, "area_mm2": area})
+            }
+            Measure::Radius(radius) => {
+                json!({"center_mm": center, "axis_direction": direction, "radius_mm": radius})
+            }
+        }
+    }
+
+    fn selector(&self) -> Selector {
+        let center = self.centroid;
+        let target = VectorExpr::Literal(VectorQuantity::lengths(
+            center.x,
+            center.y,
+            center.z,
+            LengthUnit::Millimeter,
+        ));
+        let mm = |value| ScalarExpr::Literal(Quantity::length(value, LengthUnit::Millimeter));
+        let maximum_distance = mm(SELECTOR_TOLERANCE_MM);
+        match self.measure {
+            Measure::Area(_) => Selector::Face(FaceSelector::NearestCenter {
+                target,
+                maximum_distance,
+            }),
+            Measure::Radius(radius) => Selector::Edge(EdgeSelector::Intersection(vec![
+                EdgeSelector::NearestCenter {
+                    target,
+                    maximum_distance,
+                },
+                EdgeSelector::CircularRadius {
+                    minimum: mm((radius - SELECTOR_TOLERANCE_MM).max(0.0)),
+                    maximum: mm(radius + SELECTOR_TOLERANCE_MM),
+                },
+            ])),
+        }
+    }
+
     fn cmp(&self, other: &Self, accepted: Option<ResolvedDatum>) -> std::cmp::Ordering {
-        let alignment = |candidate: &Self, normal: Vec3| {
-            candidate.normal.x * normal.x
-                + candidate.normal.y * normal.y
-                + candidate.normal.z * normal.z
+        let alignment = |candidate: &Self, direction: Vec3, unoriented: bool| {
+            let dot = candidate.direction.x * direction.x
+                + candidate.direction.y * direction.y
+                + candidate.direction.z * direction.z;
+            if unoriented { dot.abs() } else { dot }
         };
         let distance = |candidate: &Self, origin: Vec3| {
             (candidate.center.x - origin.x)
                 .hypot(candidate.center.y - origin.y)
                 .hypot(candidate.center.z - origin.z)
         };
-        let ordering = match accepted {
-            Some(ResolvedDatum::Plane { origin, normal }) => alignment(other, normal)
-                .total_cmp(&alignment(self, normal))
-                .then_with(|| distance(self, origin).total_cmp(&distance(other, origin))),
-            _ => std::cmp::Ordering::Equal,
+        let relative = match accepted {
+            Some(ResolvedDatum::Plane { origin, normal }) => Some((origin, normal, false)),
+            Some(ResolvedDatum::Axis { origin, direction }) => Some((origin, direction, true)),
+            _ => None,
         };
+        let ordering = relative.map_or(
+            std::cmp::Ordering::Equal,
+            |(origin, direction, unoriented)| {
+                alignment(other, direction, unoriented)
+                    .total_cmp(&alignment(self, direction, unoriented))
+                    .then_with(|| distance(self, origin).total_cmp(&distance(other, origin)))
+            },
+        );
         ordering
-            .then_with(|| other.area.total_cmp(&self.area))
+            .then_with(|| match (&self.measure, &other.measure) {
+                (Measure::Area(left), Measure::Area(right)) => right.total_cmp(left),
+                _ => std::cmp::Ordering::Equal,
+            })
             .then_with(|| self.center.x.total_cmp(&other.center.x))
             .then_with(|| self.center.y.total_cmp(&other.center.y))
             .then_with(|| self.center.z.total_cmp(&other.center.z))

@@ -419,6 +419,31 @@ class McpTests(unittest.TestCase):
         self.assertAlmostEqual(published['structuredContent']['report']['outputs'][1]['bounds_mm']['min'][2], 68)
         self.assertEqual(saved.read_bytes(), accepted)
 
+        # Exercise the same repair contract for a newly authored bore rim.
+        rim = dict(id='bore', kind=dict(circular_edge_axis=dict(input='source',
+            edge=mount['kind']['face_plane']['face'])))
+        shank = dict(id='shank', kind=dict(axis=dict(origin=dict(literal=position(0)['translation']),
+            direction=dict(literal={axis: dict(value=int(axis == 'z'), dimension='scalar', unit=None) for axis in 'xyz'}))))
+        relationship = assembly['relationships'][0]
+        concentric = dict(relationship, kind='coincident', first=dict(instance='housing', datum='bore'),
+                          second=dict(instance='cover', datum='shank'))
+        change['changes'][1:] = [dict(action='add_datum', family='housing', datum=rim),
+            dict(action='add_datum', family='shaft', datum=shank),
+            dict(action='replace_relationship', expected=relationship, relationship=concentric)]
+        change['revision']['id'] = 'repair-rim'
+        preview = self.client.tool('occt_preview_edit_build', change)
+        self.assertFalse(preview['isError'], preview)
+        repair = preview['structuredContent']['report']['relationship_checks'][0]['repair_options'][0]
+        self.assertEqual(repair['status'], 'missing')
+        candidate = repair['candidates'][0]
+        self.assertAlmostEqual(candidate['radius_mm'], 5)
+        self.assertAlmostEqual(abs(candidate['axis_direction'][2]), 1)
+        self.assertEqual(candidate['change']['action'], 'add_datum')
+        change['changes'][1] = candidate['change']
+        published = self.client.tool('occt_edit_build', change)
+        self.assertFalse(published['isError'], published)
+        self.assertTrue(published['structuredContent']['report']['configuration_checks_passed'])
+
     def test_guarded_mate_edit_and_placement_solve(self):
         request = self.client.tool('occt_get_example', dict(name='shaft'))['structuredContent']
         request.update(step=False, stl=False, preview=False)
@@ -478,6 +503,180 @@ class McpTests(unittest.TestCase):
         self.assertFalse(removed['isError'], removed)
         saved = json.loads(pathlib.Path(removed['structuredContent']['directory'], 'model.json').read_bytes())
         self.assertFalse(saved.get('assembly', {}).get('relationships'))
+
+    def test_configuration_scoped_placements_and_mates(self):
+        request = self.client.tool('occt_get_example', dict(name='shaft'))['structuredContent']
+        model = request['model']
+
+        def lengths(x, y, z):
+            return {axis: dict(value=value, dimension='length', unit='millimeter')
+                    for axis, value in zip('xyz', (x, y, z))}
+
+        def position(z):
+            return dict(translation=lengths(0, 0, z), rotation=None)
+
+        model['family']['datums'] = [
+            dict(id='top', kind=dict(point=dict(origin=dict(literal=lengths(0, 0, 60))))),
+            dict(id='bottom', kind=dict(point=dict(origin=dict(literal=lengths(0, 0, 0))))),
+            dict(id='centerline', kind=dict(axis=dict(origin=dict(literal=lengths(0, 0, 0)),
+                direction=dict(literal={axis: dict(value=int(axis == 'z'), dimension='scalar', unit=None) for axis in 'xyz'})))),
+        ]
+        model['instances'].append(dict(base=dict(id='cover', placement=position(65), overrides={}, provenance='test')))
+        outputs = [dict(instance='shaft', output='body'), dict(instance='cover', output='body')]
+
+        def gap(id, value):
+            return dict(id=id, kind=dict(distance=lengths(0, 0, value)['z']),
+                        first=dict(instance='shaft', datum='top'), second=dict(instance='cover', datum='bottom'))
+
+        model['assembly'] = dict(configurations=[dict(id='compact'), dict(id='service')],
+            relationships=[gap('gap', 5), gap('stop', 5)], requirements=[
+                dict(id='cover-clearance', version=1, kind='assembly', priority='required', statement='Cover clears shaft',
+                     provenance='test', rule=dict(minimum_clearance=dict(first=dict(explicit=outputs[:1]),
+                         second=dict(explicit=outputs[1:]), minimum=lengths(0, 0, 4)['z']))),
+                dict(id='stop-engaged', version=1, kind='assembly', priority='required', statement='Check compact stop',
+                     provenance='test', rule=dict(relationship_satisfied=dict(relationship='stop'))),
+            ])
+        request.update(outputs=outputs, step=False, stl=False, preview=False)
+        result = self.client.tool('occt_build', request)
+        self.assertFalse(result['isError'], result)
+        source = result['structuredContent']
+        axis = dict(id='service-axis', kind='coincident', first=dict(instance='shaft', datum='centerline'),
+                    second=dict(instance='cover', datum='centerline'))
+        service = dict(id='service', placements=dict(cover=position(68)),
+                       relationships={'gap': gap('gap', 12), 'stop': None, 'service-axis': axis})
+        edit = dict(build_id=source['build_id'], expected_model_sha256=source['model_sha256'],
+                    changes=[dict(action='replace_configuration', expected=dict(id='service'), configuration=service)],
+                    configuration='service', configuration_checks=dict(configurations=['compact', 'service']),
+                    placement_solve=dict(scope='configuration', free=[dict(instance='cover', expected=position(65))]),
+                    outputs=outputs, step=False, preview=False,
+                    revision=dict(id='service-stand-off', author='test', recorded_at='test-time', message='Solve service variant'))
+        tool = next(tool for tool in self.client.call('tools/list')['result']['tools'] if tool['name'] == 'occt_edit_build')
+        jsonschema.validate(edit, tool['inputSchema'])
+        result = self.client.tool('occt_preview_edit_build', edit)
+        self.assertFalse(result['isError'], result)
+        preview = result['structuredContent']['report']
+        self.assertTrue(preview['configuration_checks_passed'])
+        compact, service_checks = preview['configuration_checks']
+        self.assertEqual({row['id']: row['status'] for row in compact['relationship_checks']},
+                         {'gap': 'passed', 'stop': 'passed'})
+        self.assertEqual({row['id']: row['status'] for row in service_checks['relationship_checks']},
+                         {'gap': 'passed', 'stop': 'disabled', 'service-axis': 'passed'})
+        self.assertEqual(preview['placement_solve']['scope'], 'configuration')
+
+        result = self.client.tool('occt_edit_build', edit)
+        self.assertFalse(result['isError'], result)
+        child = result['structuredContent']
+        self.assertAlmostEqual(child['report']['outputs'][1]['bounds_mm']['min'][2], 72)
+        saved = json.loads(pathlib.Path(child['directory'], 'model.json').read_bytes())
+        cover = next(node['base'] for node in saved['instances'] if node['base']['id'] == 'cover')
+        self.assertEqual(cover['placement'], position(65))
+        self.assertAlmostEqual(saved['assembly']['configurations'][1]['placements']['cover']['translation']['z']['value'], 72)
+        saved['assembly']['requirements'].append(dict(id='service-alignment', version=1, kind='assembly',
+            priority='required', statement='Check the service centerline', provenance='test',
+            rule=dict(relationship_satisfied=dict(relationship='service-axis'))))
+        for configuration, z in ((None, 65), ('compact', 65), ('service', 72)):
+            rebuilt = self.client.tool('occt_build', dict(request, model=saved, configuration=configuration))
+            self.assertFalse(rebuilt['isError'], rebuilt)
+            report = rebuilt['structuredContent']['report']
+            self.assertAlmostEqual(report['outputs'][1]['bounds_mm']['min'][2], z)
+            evidence = next(row for row in report['verification'] if row['requirement'] == 'service-alignment')
+            self.assertIn('is satisfied' if configuration == 'service' else 'is inactive', evidence['message'])
+
+        stale = dict(edit, build_id=child['build_id'], expected_model_sha256=child['model_sha256'], changes=[],
+                     revision=dict(id='stale', author='test', recorded_at='test-time', message='Stale start pose'))
+        result = self.client.tool('occt_edit_build', stale)
+        self.assertTrue(result['isError'], result)
+        self.assertEqual(result['structuredContent']['stage'], 'conflict')
+
+        altered = dict(stale, changes=[dict(action='replace_datum', family='shaft',
+                       expected=model['family']['datums'][0],
+                       datum=dict(id='top', kind=dict(point=dict(origin=dict(literal=lengths(0, 0, 62))))))],
+                       revision=dict(id='altered-datum', author='test', recorded_at='test-time', message='Change shared datum'))
+        del altered['placement_solve']
+        result = self.client.tool('occt_edit_build', altered)
+        self.assertTrue(result['isError'], result)
+        failure = result['structuredContent']
+        self.assertEqual(failure['stage'], 'relationships')
+        self.assertIn({'id': 'gap', 'status': 'failed'},
+                      [{key: row[key] for key in ('id', 'status')} for row in failure['relationship_checks']])
+
+    def test_batch_configuration_solves_are_atomic(self):
+        request = self.client.tool('occt_get_example', dict(name='shaft'))['structuredContent']
+        model = request['model']
+
+        def mm(value):
+            return dict(value=value, dimension='length', unit='millimeter')
+
+        def point(z):
+            return dict(x=mm(0), y=mm(0), z=mm(z))
+
+        start = dict(translation=point(65), rotation=None)
+        model['family']['datums'] = [dict(id=name, kind=dict(point=dict(origin=dict(literal=point(z)))))
+                                     for name, z in [('top', 60), ('bottom', 0)]]
+        model['instances'].append(dict(base=dict(id='cover', placement=start, overrides={}, provenance='test')))
+        outputs = [dict(instance='shaft', output='body'), dict(instance='cover', output='body')]
+
+        def gap(id, value):
+            return dict(id=id, kind=dict(distance=mm(value)), first=dict(instance='shaft', datum='top'),
+                        second=dict(instance='cover', datum='bottom'))
+
+        model['assembly'] = dict(configurations=[dict(id=id) for id in ['compact', 'service']],
+            relationships=[gap('gap', 5)], requirements=[dict(id='cover-clearance', version=1, kind='assembly',
+                priority='required', statement='Cover clears shaft', provenance='test',
+                rule=dict(minimum_clearance=dict(first=dict(explicit=outputs[:1]),
+                    second=dict(explicit=outputs[1:]), minimum=mm(4))))])
+        request.update(outputs=outputs, step=False, stl=False, preview=False)
+        result = self.client.tool('occt_build', request)
+        self.assertFalse(result['isError'], result)
+        source = result['structuredContent']
+        source_path = pathlib.Path(source['directory'], 'model.json')
+        accepted = source_path.read_bytes()
+
+        def variant(id, target):
+            return dict(action='replace_configuration', expected=dict(id=id),
+                        configuration=dict(id=id, relationships=dict(gap=gap('gap', target))))
+
+        edit = dict(build_id=source['build_id'], expected_model_sha256=source['model_sha256'],
+                    changes=[variant('compact', 6), variant('service', 12)], configuration='compact',
+                    configuration_placement_solves=[dict(configuration=id, free=[dict(instance='cover', expected=start)])
+                                                    for id in ['service', 'compact']],
+                    outputs=outputs, step=False, preview=False,
+                    revision=dict(id='batch', author='test', recorded_at='test-time', message='Solve both cover variants'))
+        tool = next(tool for tool in self.client.call('tools/list')['result']['tools'] if tool['name'] == 'occt_edit_build')
+        jsonschema.validate(edit, tool['inputSchema'])
+
+        bad = json.loads(json.dumps(edit))
+        bad['changes'][1]['configuration']['relationships']['contradiction'] = gap('contradiction', 8)
+        preview = self.client.tool('occt_preview_edit_build', bad)
+        self.assertFalse(preview['isError'], preview)
+        report = preview['structuredContent']['report']
+        self.assertFalse(report['configuration_placement_solves_passed'])
+        self.assertEqual([(row['configuration'], row['solved']) for row in report['configuration_placement_solves']],
+                         [('service', False), ('compact', True)])
+        failed = self.client.tool('occt_edit_build', bad)
+        self.assertTrue(failed['isError'], failed)
+        self.assertEqual(failed['structuredContent']['stage'], 'placement_solve')
+
+        tight = dict(edit, changes=[variant('compact', 6), variant('service', 2)])
+        failed = self.client.tool('occt_edit_build', tight)
+        self.assertTrue(failed['isError'], failed)
+        failure = failed['structuredContent']
+        self.assertEqual(failure['stage'], 'configurations')
+        self.assertTrue(failure['configuration_placement_solves_passed'])
+        self.assertEqual(failure['configuration_checks'][0]['required_failures'], ['assembly/cover-clearance'])
+        self.assertEqual(source_path.read_bytes(), accepted)
+
+        result = self.client.tool('occt_edit_build', edit)
+        self.assertFalse(result['isError'], result)
+        child = result['structuredContent']
+        self.assertTrue(child['report']['configuration_placement_solves_passed'])
+        self.assertTrue(child['report']['configuration_checks_passed'])
+        self.assertAlmostEqual(child['report']['outputs'][1]['bounds_mm']['min'][2], 66)
+        saved = json.loads(pathlib.Path(child['directory'], 'model.json').read_bytes())
+        for configuration, z in [(None, 65), ('compact', 66), ('service', 72)]:
+            rebuilt = self.client.tool('occt_build', dict(request, model=saved, configuration=configuration))
+            self.assertFalse(rebuilt['isError'], rebuilt)
+            self.assertAlmostEqual(rebuilt['structuredContent']['report']['outputs'][1]['bounds_mm']['min'][2], z)
 
     def test_guarded_assembly_configuration_lifecycle(self):
         request = self.client.tool('occt_get_example', dict(name='shaft'))['structuredContent']

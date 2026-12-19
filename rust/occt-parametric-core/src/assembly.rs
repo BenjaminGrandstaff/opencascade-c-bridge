@@ -102,6 +102,11 @@ pub enum DatumKind {
         origin: VectorExpr,
         direction: VectorExpr,
     },
+    /// Axis through the center of one analytic circular edge, such as a bore rim.
+    CircularEdgeAxis {
+        input: String,
+        edge: Box<EdgeSelector>,
+    },
     Plane {
         origin: VectorExpr,
         normal: VectorExpr,
@@ -275,8 +280,7 @@ pub struct RelationshipCheck {
     pub angular_residual: Option<f64>,
 }
 
-/// A named variant layering parameter overrides and instance suppression
-/// over the base graph without changing it.
+/// A named variant layered over the base assembly.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Configuration {
     pub id: String,
@@ -287,6 +291,13 @@ pub struct Configuration {
     /// Instances left out of graph regeneration in this configuration.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub suppressed: BTreeSet<String>,
+    /// Local instance placements, replacing the base placement for this variant.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub placements: BTreeMap<String, Placement>,
+    /// By relationship ID. A definition adds or replaces a mate, and null
+    /// disables a mate inherited from the base assembly.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub relationships: BTreeMap<String, Option<AssemblyRelationship>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -414,6 +425,62 @@ impl AssemblySemantics {
         self.active()?.overrides.get(instance)
     }
 
+    pub fn configured_placement(&self, instance: &str) -> Option<Placement> {
+        self.active()?.placements.get(instance).copied()
+    }
+
+    /// A configured mate replacement, addition, or explicit disable.
+    pub fn configured_relationship(&self, id: &str) -> Option<&Option<AssemblyRelationship>> {
+        self.active()?.relationships.get(id)
+    }
+
+    /// Base order is preserved, followed by new mates ordered by mate ID.
+    pub fn effective_relationships(&self) -> Vec<&AssemblyRelationship> {
+        let Some(configuration) = self
+            .active()
+            .filter(|entry| !entry.relationships.is_empty())
+        else {
+            return self.relationships.iter().collect();
+        };
+        let inherited: HashSet<&str> = self
+            .relationships
+            .iter()
+            .map(|mate| mate.id.as_str())
+            .collect();
+        self.relationships
+            .iter()
+            .filter_map(|mate| match configuration.relationships.get(&mate.id) {
+                Some(replacement) => replacement.as_ref(),
+                None => Some(mate),
+            })
+            .chain(configuration.relationships.iter().filter_map(|(id, mate)| {
+                (!inherited.contains(id.as_str()))
+                    .then_some(mate.as_ref())
+                    .flatten()
+            }))
+            .collect()
+    }
+
+    pub fn relationship_disabled(&self, id: &str) -> bool {
+        self.configured_relationship(id)
+            .is_some_and(Option::is_none)
+    }
+
+    pub fn declares_relationship(&self, id: &str) -> bool {
+        self.relationships.iter().any(|mate| mate.id == id)
+            || self
+                .configurations
+                .iter()
+                .any(|entry| entry.relationships.get(id).is_some_and(Option::is_some))
+    }
+
+    pub fn effective_relationship(&self, id: &str) -> Option<&AssemblyRelationship> {
+        match self.configured_relationship(id) {
+            Some(mate) => mate.as_ref(),
+            None => self.relationships.iter().find(|mate| mate.id == id),
+        }
+    }
+
     pub fn configuration_suppresses(&self, instance: &str) -> bool {
         self.active()
             .is_some_and(|configuration| configuration.suppressed.contains(instance))
@@ -446,10 +513,16 @@ impl AssemblySemantics {
         }) {
             return Some(format!("relationship '{}'", relationship.id));
         }
-        if let Some(configuration) = self.configurations.iter().find(|configuration| {
-            configuration.overrides.contains_key(instance)
-                || configuration.suppressed.contains(instance)
-        }) {
+        if let Some(configuration) =
+            self.configurations.iter().find(|configuration| {
+                configuration.overrides.contains_key(instance)
+                    || configuration.suppressed.contains(instance)
+                    || configuration.placements.contains_key(instance)
+                    || configuration.relationships.values().flatten().any(|mate| {
+                        mate.first.instance == instance || mate.second.instance == instance
+                    })
+            })
+        {
             return Some(format!("configuration '{}'", configuration.id));
         }
         self.material_assignments
@@ -573,6 +646,17 @@ impl<'definition> InstanceGraph<'definition> {
                 requirement.id
             )));
         }
+        if let Some(configuration) = self
+            .assembly
+            .configurations
+            .iter()
+            .find(|entry| entry.relationships.get(id) == Some(&None))
+        {
+            return Err(ModelError::new(format!(
+                "relationship '{id}' is disabled in configuration '{}'",
+                configuration.id
+            )));
+        }
         let index = self
             .assembly
             .relationships
@@ -586,8 +670,8 @@ impl<'definition> InstanceGraph<'definition> {
     /// including those of the active configuration.
     pub fn check_relationships(&self) -> Result<Vec<RelationshipCheck>, ModelError> {
         self.assembly
-            .relationships
-            .iter()
+            .effective_relationships()
+            .into_iter()
             .map(|relationship| self.check_relationship(relationship))
             .collect()
     }

@@ -160,12 +160,7 @@ impl<'definition> InstanceGraph<'definition> {
                 )?;
             }
             AssemblyVerificationRule::RelationshipSatisfied { relationship } => {
-                if !self
-                    .assembly
-                    .relationships
-                    .iter()
-                    .any(|candidate| candidate.id == *relationship)
-                {
+                if !self.assembly.declares_relationship(relationship) {
                     return Err(ModelError::new(format!(
                         "assembly requirement '{}' references unknown relationship '{relationship}'",
                         requirement.id

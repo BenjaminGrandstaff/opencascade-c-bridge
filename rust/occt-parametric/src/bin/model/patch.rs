@@ -32,6 +32,8 @@ pub struct PatchRequest {
     configuration_checks: Option<configurations::ConfigurationChecks>,
     /// Solve the candidate's mates by moving only these guarded instances.
     placement_solve: Option<assembly_edits::Solve>,
+    /// Solve and verify each named configuration independently before acceptance.
+    configuration_placement_solves: Option<assembly_edits::ConfigurationSolves>,
     #[serde(default)]
     source: Option<Source>,
     #[serde(default = "yes")]
@@ -264,7 +266,8 @@ fn edit(request: PatchRequest, destination: &Path, preview: bool) -> Result<Valu
         || request.edits.len() > 10000
         || (request.changes.is_empty()
             && request.edits.is_empty()
-            && request.placement_solve.is_none())
+            && request.placement_solve.is_none()
+            && request.configuration_placement_solves.is_none())
     {
         return Err(failure(
             "request",
@@ -288,12 +291,31 @@ fn edit(request: PatchRequest, destination: &Path, preview: bool) -> Result<Valu
         }
     }
     let original = request.model;
+    let configuration_selection = if let Some(solves) = &request.configuration_placement_solves {
+        if request.placement_solve.is_some() {
+            return Err(failure(
+                "request",
+                "use either placement_solve or configuration_placement_solves in an edit",
+            ));
+        }
+        solves.guard(&original)?;
+        Some(configurations::ConfigurationChecks::with_solves(
+            request.configuration_checks,
+            solves,
+        )?)
+    } else {
+        request.configuration_checks
+    };
     if let Some(solve) = &request.placement_solve {
-        solve.guard(&original)?;
+        solve.guard(&original, request.configuration.as_deref())?;
     }
     let mut edited = original.clone();
     apply(&mut edited, &request.changes)?;
-    if edited == original && request.edits.is_empty() && request.placement_solve.is_none() {
+    if edited == original
+        && request.edits.is_empty()
+        && request.placement_solve.is_none()
+        && request.configuration_placement_solves.is_none()
+    {
         return Err(failure("revision", "edit makes no semantic changes"));
     }
     // Validate revision identity before kernel/export work; the final record is
@@ -341,9 +363,9 @@ fn edit(request: PatchRequest, destination: &Path, preview: bool) -> Result<Valu
                 .map_err(|e| failure("request", e))?;
         }
     }
-    let (checks, configuration_checks, assembly) = if preview
+    let (checks, configuration_checks, assembly, configuration_solves) = if preview
         || !request.reference_checks.is_empty()
-        || request.configuration_checks.is_some()
+        || configuration_selection.is_some()
         || request.configuration.is_some()
         || request.placement_solve.is_some()
         || !edited.assembly.relationships.is_empty()
@@ -359,7 +381,13 @@ fn edit(request: PatchRequest, destination: &Path, preview: bool) -> Result<Valu
             &graph,
             &request.changes,
             request.placement_solve.as_ref(),
+            request.configuration_placement_solves.as_ref(),
         );
+        let configuration_solves = request
+            .configuration_placement_solves
+            .as_ref()
+            .map(|solves| solves.evaluate(&mut graph))
+            .transpose()?;
         let repair_source = preview.then_some(&original);
         let assembly = assembly_edits::evaluate(
             &mut graph,
@@ -368,8 +396,7 @@ fn edit(request: PatchRequest, destination: &Path, preview: bool) -> Result<Valu
             repair_source,
         )?;
         let checks = references::evaluate(&graph, &request.reference_checks)?;
-        let configurations = request
-            .configuration_checks
+        let configurations = configuration_selection
             .as_ref()
             .map(|selection| {
                 selection.evaluate(
@@ -381,14 +408,20 @@ fn edit(request: PatchRequest, destination: &Path, preview: bool) -> Result<Valu
                 )
             })
             .transpose()?;
-        if preview || request.placement_solve.is_some() {
+        if preview || request.placement_solve.is_some() || configuration_solves.is_some() {
             let refreshed = ModelDocument::from_graph(&graph);
             edited.instances = refreshed.instances;
             edited.patterns = refreshed.patterns;
+            edited.assembly.configurations = refreshed.assembly.configurations;
         }
-        (Some(checks), configurations, Some(assembly))
+        (
+            Some(checks),
+            configurations,
+            Some(assembly),
+            configuration_solves,
+        )
     } else {
-        (None, None, None)
+        (None, None, None, None)
     };
     let attach = |report: &mut Value| {
         if let Some(checks) = &checks {
@@ -400,24 +433,20 @@ fn edit(request: PatchRequest, destination: &Path, preview: bool) -> Result<Valu
         if let Some(assembly) = &assembly {
             assembly.attach(report);
         }
-    };
-    let attach_failure = |error| {
-        let error = match &checks {
-            Some(checks) => checks.attach_failure(error),
-            None => error,
-        };
-        let mut error = match &configuration_checks {
-            Some(configurations) => configurations.attach_failure(error),
-            None => error,
-        };
-        if let Some(assembly) = &assembly {
-            if error.details.is_null() {
-                error.details = json!({});
-            }
-            assembly.attach(&mut error.details);
+        if let Some(solves) = &configuration_solves {
+            solves.attach(report);
         }
+    };
+    let attach_failure = |mut error: Failure| {
+        if error.details.is_null() {
+            error.details = json!({});
+        }
+        attach(&mut error.details);
         error
     };
+    let solves_passed = configuration_solves
+        .as_ref()
+        .is_none_or(|solves| solves.passed);
     let references_passed = checks.as_ref().is_none_or(|checks| checks.passed);
     let configurations_passed = configuration_checks
         .as_ref()
@@ -448,6 +477,7 @@ fn edit(request: PatchRequest, destination: &Path, preview: bool) -> Result<Valu
             && references_passed
             && configurations_passed
             && mates_passed
+            && solves_passed
         {
             // The candidate is regenerated once more for its renders; the
             // accepted build stays untouched either way.
@@ -488,6 +518,12 @@ fn edit(request: PatchRequest, destination: &Path, preview: bool) -> Result<Valu
         }
         publication?;
         return Ok(report);
+    }
+    if !solves_passed {
+        return Err(attach_failure(failure(
+            "placement_solve",
+            "one or more configuration placement solves failed",
+        )));
     }
     if let Some(assembly) = &assembly
         && let Some(error) = assembly.rejection()

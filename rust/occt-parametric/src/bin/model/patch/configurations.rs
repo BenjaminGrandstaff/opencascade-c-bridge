@@ -1,7 +1,7 @@
 //! Verify named configurations of a candidate without changing its active one.
 use super::*;
 
-const MAX_CONFIGURATIONS: usize = 16;
+pub(super) const MAX_CONFIGURATIONS: usize = 16;
 const MAX_ROWS: usize = 32;
 
 pub(super) fn apply(
@@ -36,7 +36,7 @@ pub(super) fn apply(
     )
 }
 
-#[derive(Deserialize, schemars::JsonSchema)]
+#[derive(Default, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(super) struct ConfigurationChecks {
     #[schemars(length(min = 1, max = MAX_CONFIGURATIONS))]
@@ -55,17 +55,38 @@ impl Results {
         report["configuration_checks"] = json!(self.rows);
         report["configuration_checks_passed"] = json!(self.passed);
     }
-
-    pub(super) fn attach_failure(&self, mut error: Failure) -> Failure {
-        if error.details.is_null() {
-            error.details = json!({});
-        }
-        self.attach(&mut error.details);
-        error
-    }
 }
 
 impl ConfigurationChecks {
+    pub(super) fn with_solves(
+        selection: Option<Self>,
+        solves: &assembly_edits::ConfigurationSolves,
+    ) -> Result<Self, Failure> {
+        if selection
+            .as_ref()
+            .is_some_and(|checks| checks.configurations.is_empty())
+        {
+            return Err(failure("request", "select 1..16 configurations to check"));
+        }
+        let mut selection = selection.unwrap_or_default();
+        for id in solves.configurations() {
+            if !selection
+                .configurations
+                .iter()
+                .any(|existing| existing == id)
+            {
+                selection.configurations.push(id.to_owned());
+            }
+        }
+        if selection.configurations.len() > MAX_CONFIGURATIONS {
+            return Err(failure(
+                "request",
+                "select at most 16 configurations across solves and checks",
+            ));
+        }
+        Ok(selection)
+    }
+
     pub(super) fn evaluate(
         &self,
         document: &ModelDocument,

@@ -40,6 +40,17 @@ pub trait PlaneFaces {
     /// on output `input`.
     fn planar_face(&self, input: &str, face: &FaceSelector) -> Result<(Vec3, Vec3), ModelError>;
 
+    /// The center and unit axis direction of one circular edge.
+    fn circular_edge_axis(
+        &self,
+        input: &str,
+        _: &EdgeSelector,
+    ) -> Result<(Vec3, Vec3), ModelError> {
+        Err(ModelError::new(format!(
+            "axis is built on an edge of '{input}' and needs the generated model"
+        )))
+    }
+
     /// The point and unit tangent at `fraction` of the length of path output
     /// `input`.
     fn path_station(&self, input: &str, fraction: f64) -> Result<(Vec3, Vec3), ModelError> {
@@ -71,6 +82,10 @@ impl PlaneFaces for StandInFaces {
     }
 
     fn path_station(&self, _: &str, _: f64) -> Result<(Vec3, Vec3), ModelError> {
+        Ok((Vec3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0)))
+    }
+
+    fn circular_edge_axis(&self, _: &str, _: &EdgeSelector) -> Result<(Vec3, Vec3), ModelError> {
         Ok((Vec3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0)))
     }
 }
@@ -133,7 +148,10 @@ pub fn resolve_datum(
 impl DatumKind {
     /// True for every kind that resolves to a plane.
     pub fn is_plane(&self) -> bool {
-        !matches!(self, Self::Point { .. } | Self::Axis { .. })
+        !matches!(
+            self,
+            Self::Point { .. } | Self::Axis { .. } | Self::CircularEdgeAxis { .. }
+        )
     }
 
     /// The datum this plane is built on, if any.
@@ -166,6 +184,13 @@ impl DatumKind {
         }
     }
 
+    pub fn circular_edge(&self) -> Option<(&str, &EdgeSelector)> {
+        match self {
+            Self::CircularEdgeAxis { input, edge } => Some((input, edge)),
+            _ => None,
+        }
+    }
+
     /// Parameters this datum's own expressions read (not its base's).
     pub fn collect_parameters<'a>(&'a self, names: &mut HashSet<&'a str>) {
         match self {
@@ -174,6 +199,7 @@ impl DatumKind {
                 collect_vector_parameters(origin, names);
                 collect_vector_parameters(direction, names);
             }
+            Self::CircularEdgeAxis { edge, .. } => collect_edge_selector_parameters(edge, names),
             Self::Plane { origin, normal } => {
                 collect_vector_parameters(origin, names);
                 collect_vector_parameters(normal, names);
@@ -252,6 +278,13 @@ impl DatumKind {
                 origin: point(origin)?,
                 direction: direction(axis)?,
             },
+            Self::CircularEdgeAxis { input, edge } => {
+                let (origin, direction) = faces.circular_edge_axis(input, edge)?;
+                ResolvedDatum::Axis {
+                    origin,
+                    direction: unit(direction)?,
+                }
+            }
             Self::Plane { origin, normal } => ResolvedDatum::Plane {
                 origin: point(origin)?,
                 normal: direction(normal)?,
@@ -340,6 +373,17 @@ pub fn datum_dependencies<'a>(
     dependencies: &mut Vec<&'a str>,
 ) {
     for datum in datum_chain(datums, id) {
+        if let Some((input, edge)) = datum.kind.circular_edge() {
+            dependencies.push(input);
+            edge.dependencies(dependencies);
+            let mut names = Vec::new();
+            edge.names(&mut names);
+            for (name, _) in names {
+                if let Some(reference) = references.get(name) {
+                    reference.target.dependencies(dependencies);
+                }
+            }
+        }
         let Some((input, selectors)) = datum.kind.faces() else {
             continue;
         };

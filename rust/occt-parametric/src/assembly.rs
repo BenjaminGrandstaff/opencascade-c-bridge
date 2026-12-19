@@ -5,7 +5,7 @@ mod collisions;
 mod datums;
 
 pub use collisions::{CollisionOptions, InstanceOutputRef, PairCheck, PairStatus};
-pub use datums::AssemblyDatums;
+pub use datums::{AssemblyDatums, CircularEdgeGeometry, circular_edge_geometry};
 mod draw_view;
 pub use draw_view::InstanceGraphDrawView;
 #[cfg(test)]

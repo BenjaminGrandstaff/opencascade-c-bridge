@@ -154,14 +154,18 @@ impl<'definition> InstanceGraphRequirementsInternal<'definition> for InstanceGra
                 })
             }
             AssemblyVerificationRule::RelationshipSatisfied { relationship } => {
-                let relationship = self
-                    .assembly
-                    .relationships
-                    .iter()
-                    .find(|candidate| candidate.id == *relationship)
-                    .ok_or_else(|| {
-                        ModelError::new(format!("unknown relationship '{relationship}'"))
-                    })?;
+                let Some(relationship) = self.assembly.effective_relationship(relationship) else {
+                    if !self.assembly.declares_relationship(relationship) {
+                        return Err(ModelError::new(format!(
+                            "unknown relationship '{relationship}'"
+                        )));
+                    }
+                    return Ok(VerificationResult::exact(
+                        id,
+                        true,
+                        format!("relationship '{relationship}' is inactive in this configuration"),
+                    ));
+                };
                 let check = datums.check(self, relationship)?;
                 VerificationResult::exact(
                     id,

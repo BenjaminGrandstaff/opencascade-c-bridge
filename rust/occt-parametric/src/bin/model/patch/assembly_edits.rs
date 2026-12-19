@@ -3,12 +3,23 @@ use super::*;
 
 const MAX_FREE_INSTANCES: usize = 128;
 const MAX_REPORTED_CHECKS: usize = 64;
+const MAX_TOTAL_FREE_INSTANCES: usize = 256;
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Solve {
     #[schemars(length(min = 1, max = MAX_FREE_INSTANCES))]
     free: Vec<FreeInstance>,
+    #[serde(default)]
+    scope: PlacementScope,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Deserialize, serde::Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+enum PlacementScope {
+    #[default]
+    Shared,
+    Configuration,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -18,20 +29,65 @@ struct FreeInstance {
     expected: Placement,
 }
 
+struct SolvePlan<'a> {
+    free: &'a [FreeInstance],
+    scope: PlacementScope,
+}
+
 impl Solve {
-    pub(super) fn guard(&self, original: &ModelDocument) -> Result<(), Failure> {
+    pub(super) fn guard(
+        &self,
+        original: &ModelDocument,
+        configuration: Option<&str>,
+    ) -> Result<(), Failure> {
+        self.plan().guard(original, configuration)
+    }
+
+    fn plan(&self) -> SolvePlan<'_> {
+        SolvePlan {
+            free: &self.free,
+            scope: self.scope,
+        }
+    }
+}
+
+impl SolvePlan<'_> {
+    fn guard(&self, original: &ModelDocument, configuration: Option<&str>) -> Result<(), Failure> {
         if !(1..=MAX_FREE_INSTANCES).contains(&self.free.len()) {
             return Err(failure("request", "select 1..128 free instances to solve"));
         }
+        let overrides = if self.scope == PlacementScope::Configuration {
+            let id = configuration.ok_or_else(|| {
+                failure(
+                    "request",
+                    "configuration-scoped placement solve requires a named configuration",
+                )
+            })?;
+            original
+                .assembly
+                .configurations
+                .iter()
+                .find(|entry| entry.id == id)
+                .map(|entry| &entry.placements)
+        } else {
+            None
+        };
         let mut seen = HashSet::new();
-        for entry in &self.free {
+        for entry in self.free {
             if !seen.insert(&entry.instance) {
                 return Err(failure(
                     "request",
                     format!("duplicate free instance '{}'", entry.instance),
                 ));
             }
-            guard_placement(&original.instances, &entry.instance, entry.expected)?;
+            guard_placement(
+                &original.instances,
+                &entry.instance,
+                entry.expected,
+                overrides
+                    .and_then(|entries| entries.get(&entry.instance))
+                    .copied(),
+            )?;
         }
         Ok(())
     }
@@ -63,30 +119,57 @@ impl Solve {
                 format!("free instance '{id}' is suppressed"),
             ));
         }
-        candidate.assembly.relationships = candidate
-            .assembly
-            .relationships
-            .iter()
-            .filter(|mate| applicable(&candidate, mate))
-            .cloned()
-            .collect();
+        let configuration = if self.scope == PlacementScope::Configuration {
+            let id = candidate
+                .active_configuration()
+                .expect("guarded named configuration")
+                .to_owned();
+            for instance in &free {
+                let placement = candidate
+                    .effective_placement(instance)
+                    .map_err(|error| model_failure("placement_solve", error))?;
+                candidate
+                    .set_configuration_placement(&id, instance, placement)
+                    .map_err(|error| model_failure("placement_solve", error))?;
+            }
+            Some(id)
+        } else {
+            if let Some(id) = free
+                .iter()
+                .find(|id| candidate.assembly.configured_placement(id).is_some())
+            {
+                return Err(failure(
+                    "placement_solve",
+                    format!(
+                        "instance '{id}' has a configuration placement; use configuration scope"
+                    ),
+                ));
+            }
+            None
+        };
         let solved = match candidate
             .solve_placements_with(&free, &mut |graph, endpoint| datums.local(graph, endpoint))
         {
             Ok(solved) => solved,
             Err(error) => {
                 return Ok(
-                    json!({"solved": false, "error": {"status": datum_status(&error), "message": error.message}, "placements": []}),
+                    json!({"solved": false, "scope": self.scope, "configuration": configuration, "error": {"status": datum_status(&error), "message": error.message}, "placements": []}),
                 );
             }
         };
         let mut placements = Vec::new();
         if solved.solved {
             for id in free {
-                let placement = candidate.node(id).expect("solved instance").placement();
-                graph
-                    .set_placement(id, placement)
+                let placement = candidate
+                    .effective_placement(id)
                     .map_err(|error| model_failure("placement_solve", error))?;
+                let result = match &configuration {
+                    Some(configuration) => {
+                        graph.set_configuration_placement(configuration, id, placement)
+                    }
+                    None => graph.set_placement(id, placement),
+                };
+                result.map_err(|error| model_failure("placement_solve", error))?;
                 placements.push(json!({"instance": id, "placement": placement}));
             }
         }
@@ -95,7 +178,7 @@ impl Solve {
         checks.sort_by_key(|check| check.satisfied);
         checks.truncate(MAX_REPORTED_CHECKS);
         Ok(
-            json!({"solved": solved.solved, "iterations": solved.iterations,
+            json!({"solved": solved.solved, "scope": self.scope, "configuration": configuration, "iterations": solved.iterations,
             "max_residual": solved.max_residual, "free_degrees": solved.free_degrees,
                 "redundant_equations": solved.redundant_equations, "checks": checks,
                 "check_count": check_count,
@@ -104,13 +187,124 @@ impl Solve {
     }
 }
 
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(transparent)]
+pub(super) struct ConfigurationSolves(
+    #[schemars(length(min = 1, max = configurations::MAX_CONFIGURATIONS))] Vec<ConfigurationSolve>,
+);
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ConfigurationSolve {
+    configuration: String,
+    #[schemars(length(min = 1, max = MAX_FREE_INSTANCES))]
+    free: Vec<FreeInstance>,
+}
+
+impl ConfigurationSolve {
+    fn plan(&self) -> SolvePlan<'_> {
+        SolvePlan {
+            free: &self.free,
+            scope: PlacementScope::Configuration,
+        }
+    }
+}
+
+impl ConfigurationSolves {
+    pub(super) fn configurations(&self) -> impl Iterator<Item = &str> {
+        self.0.iter().map(|solve| solve.configuration.as_str())
+    }
+
+    pub(super) fn guard(&self, original: &ModelDocument) -> Result<(), Failure> {
+        if !(1..=configurations::MAX_CONFIGURATIONS).contains(&self.0.len()) {
+            return Err(failure("request", "select 1..16 configurations to solve"));
+        }
+        if self.0.iter().map(|solve| solve.free.len()).sum::<usize>() > MAX_TOTAL_FREE_INSTANCES {
+            return Err(failure(
+                "request",
+                "select at most 256 free instances across the configuration solves",
+            ));
+        }
+        let mut seen = HashSet::new();
+        for solve in &self.0 {
+            let id = &solve.configuration;
+            if !seen.insert(id) {
+                return Err(failure(
+                    "request",
+                    format!("duplicate solve for configuration '{id}'"),
+                ));
+            }
+            solve
+                .plan()
+                .guard(original, Some(id))
+                .map_err(|mut error| {
+                    error.message = format!("configuration '{id}': {}", error.message);
+                    error
+                })?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn evaluate(
+        &self,
+        graph: &mut InstanceGraph<'_>,
+    ) -> Result<ConfigurationSolveResults, Failure> {
+        let mut rows = Vec::with_capacity(self.0.len());
+        let mut passed = true;
+        for solve in &self.0 {
+            let id = &solve.configuration;
+            let mut candidate = graph.clone();
+            candidate
+                .set_active_configuration(Some(id))
+                .map_err(|e| model_failure("request", e))?;
+            let session = Session::new().map_err(|e| failure("kernel", e))?;
+            let row = match solve.plan().evaluate(
+                &mut candidate,
+                &session,
+                &mut AssemblyDatums::new(&session),
+            ) {
+                Ok(row) => row,
+                Err(error) => json!({"solved":false, "scope":"configuration", "configuration": id,
+                    "error":{"stage":error.stage,"message":error.message,"diagnostics":error.diagnostics}, "placements": []}),
+            };
+            let solved = row["solved"] == true;
+            if solved {
+                graph
+                    .configuration_mut(id)
+                    .map_err(|e| model_failure("request", e))?
+                    .placements = candidate
+                    .configuration_mut(id)
+                    .map_err(|e| model_failure("request", e))?
+                    .placements
+                    .clone();
+            }
+            passed &= solved;
+            rows.push(row);
+        }
+        Ok(ConfigurationSolveResults { rows, passed })
+    }
+}
+
+pub(super) struct ConfigurationSolveResults {
+    rows: Vec<Value>,
+    pub(super) passed: bool,
+}
+
+impl ConfigurationSolveResults {
+    pub(super) fn attach(&self, report: &mut Value) {
+        report["configuration_placement_solves"] = json!(self.rows);
+        report["configuration_placement_solves_passed"] = json!(self.passed);
+    }
+}
+
 fn guard_placement(
     instances: &[InstanceNode],
     id: &str,
     expected: Placement,
+    configured: Option<Placement>,
 ) -> Result<(), Failure> {
     match instances.iter().find(|node| node.id() == id) {
-        Some(node) if node.placement() == expected => Ok(()),
+        Some(node) if configured.unwrap_or_else(|| node.placement()) == expected => Ok(()),
         Some(_) => Err(failure(
             "conflict",
             format!("placement of instance '{id}' differs from expected snapshot"),
@@ -141,7 +335,7 @@ pub(super) fn apply_placements(
         else {
             unreachable!("dispatched placement edit");
         };
-        guard_placement(&model.instances, instance, **expected)?;
+        guard_placement(&model.instances, instance, **expected, None)?;
         graph
             .set_placement(instance, **placement)
             .map_err(|error| model_failure("patch", error))?;
@@ -188,10 +382,17 @@ pub(super) fn affected_relationships(
     graph: &InstanceGraph<'_>,
     changes: &[Change],
     solve: Option<&Solve>,
+    batch: Option<&ConfigurationSolves>,
 ) -> HashSet<String> {
     let mut moved: HashSet<_> = solve
         .into_iter()
         .flat_map(|solve| solve.free.iter().map(|entry| entry.instance.as_str()))
+        .chain(
+            batch
+                .into_iter()
+                .flat_map(|batch| batch.0.iter())
+                .flat_map(|solve| solve.free.iter().map(|entry| entry.instance.as_str())),
+        )
         .collect();
     let mut ids = HashSet::new();
     for change in changes {
@@ -203,6 +404,29 @@ pub(super) fn affected_relationships(
             | Change::ReplaceRelationship { relationship, .. } => {
                 ids.insert(relationship.id.clone());
             }
+            Change::AddConfiguration { configuration } => {
+                moved.extend(configuration.placements.keys().map(String::as_str));
+                ids.extend(configuration.relationships.keys().cloned());
+            }
+            Change::ReplaceConfiguration {
+                expected,
+                configuration,
+            } => {
+                moved.extend(
+                    expected
+                        .placements
+                        .keys()
+                        .chain(configuration.placements.keys())
+                        .map(String::as_str),
+                );
+                ids.extend(
+                    expected
+                        .relationships
+                        .keys()
+                        .chain(configuration.relationships.keys())
+                        .cloned(),
+                );
+            }
             _ => {}
         }
     }
@@ -211,6 +435,13 @@ pub(super) fn affected_relationships(
             .assembly
             .relationships
             .iter()
+            .chain(
+                graph
+                    .assembly
+                    .configurations
+                    .iter()
+                    .flat_map(|entry| entry.relationships.values().flatten()),
+            )
             .filter(|mate| {
                 moved.contains(mate.first.instance.as_str())
                     || moved.contains(mate.second.instance.as_str())
@@ -265,9 +496,11 @@ pub(super) fn check(
     let mut guidance = None;
     for mate in graph
         .assembly
-        .relationships
-        .iter()
-        .filter(|mate| ids.contains(&mate.id))
+        .effective_relationships()
+        .into_iter()
+        .filter(|mate| {
+            ids.contains(&mate.id) || graph.assembly.configured_relationship(&mate.id).is_some()
+        })
     {
         let row = if applicable(graph, mate) {
             match datums.check(graph, mate) {
@@ -296,9 +529,19 @@ pub(super) fn check(
         };
         rows.push(row);
     }
+    for mate in &graph.assembly.relationships {
+        if graph.assembly.relationship_disabled(&mate.id) {
+            rows.push(json!({"id": mate.id, "status": "disabled"}));
+        }
+    }
     let count = rows.len();
     if count > MAX_REPORTED_CHECKS {
-        rows.sort_by_key(|row| matches!(row["status"].as_str(), Some("passed" | "suppressed")));
+        rows.sort_by_key(|row| {
+            matches!(
+                row["status"].as_str(),
+                Some("passed" | "suppressed" | "disabled")
+            )
+        });
         rows.truncate(MAX_REPORTED_CHECKS);
     }
     Mates {
@@ -358,7 +601,7 @@ pub(super) fn evaluate(
     let session = Session::new().map_err(|error| failure("kernel", error))?;
     let mut datums = AssemblyDatums::new(&session);
     let solved = solve
-        .map(|solve| solve.evaluate(graph, &session, &mut datums))
+        .map(|solve| solve.plan().evaluate(graph, &session, &mut datums))
         .transpose()?;
     Ok(Results {
         solved,

@@ -404,6 +404,17 @@ impl<'definition> InstanceGraph<'definition> {
         self.resolve_with_placement_cached(id, &mut HashMap::new())
     }
 
+    pub fn effective_placement(&self, id: &str) -> Result<Placement, ModelError> {
+        let node = self
+            .nodes
+            .get(id)
+            .ok_or_else(|| ModelError::new(format!("unknown instance '{id}'")))?;
+        Ok(self
+            .assembly
+            .configured_placement(id)
+            .unwrap_or_else(|| node.placement()))
+    }
+
     pub fn resolve_with_placement_cached(
         &self,
         id: &str,
@@ -416,7 +427,10 @@ impl<'definition> InstanceGraph<'definition> {
             .ok_or_else(|| ModelError::new(format!("unknown instance '{id}'")))?;
         Ok(ResolvedInstance {
             instance,
-            placement: node.placement(),
+            placement: self
+                .assembly
+                .configured_placement(id)
+                .unwrap_or_else(|| node.placement()),
             frames: self.frame_chain(node.frame())?,
         })
     }

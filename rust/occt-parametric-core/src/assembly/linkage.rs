@@ -150,6 +150,7 @@ impl Variable {
 
 struct Problem<'graph, 'definition> {
     graph: &'graph InstanceGraph<'definition>,
+    relationships: Vec<&'graph AssemblyRelationship>,
     variables: Vec<Variable>,
     length: f64,
     influence: Influence,
@@ -166,7 +167,7 @@ impl<'definition> Problem<'_, 'definition> {
     fn residuals(&self, offsets: &[f64]) -> Result<Vec<f64>, ModelError> {
         let graph = self.candidate(offsets)?;
         let mut values = Vec::new();
-        for relation in &graph.assembly.relationships {
+        for relation in &self.relationships {
             term_residuals(
                 relation.kind,
                 graph.datum(&relation.first.instance, &relation.first.datum)?,
@@ -226,7 +227,7 @@ impl<'definition> Problem<'_, 'definition> {
     ) -> Result<Vec<(usize, f64)>, ModelError> {
         let mut result = Vec::new();
         for &index in &self.influence.relationships[column] {
-            let relation = &graph.assembly.relationships[index];
+            let relation = self.relationships[index];
             let mut values = Vec::new();
             term_residuals(
                 relation.kind,
@@ -301,10 +302,11 @@ impl InstanceGraph<'_> {
         options: JointSolveOptions,
     ) -> Result<JointSolution, ModelError> {
         let length = options.checked()?;
+        let relationships = self.assembly.effective_relationships();
         if free.is_empty()
             || free.len() > 10_000
-            || self.assembly.relationships.is_empty()
-            || self.assembly.relationships.len() > 10_000
+            || relationships.is_empty()
+            || relationships.len() > 10_000
         {
             return Err(ModelError::new(
                 "joint solving requires 1..10000 coordinates and 1..10000 relationships",
@@ -317,9 +319,10 @@ impl InstanceGraph<'_> {
         if free.iter().any(|variable| !seen.insert(variable)) {
             return Err(ModelError::new("duplicate free joint coordinate"));
         }
-        let influence = Influence::new(self, free, length)?;
+        let influence = Influence::new(self, &relationships, free, length)?;
         let problem = Problem {
             graph: self,
+            relationships,
             variables: free
                 .iter()
                 .map(|variable| Variable::new(self, variable, length))

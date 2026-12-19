@@ -50,11 +50,8 @@ pub fn checked_axes(
     length: f64,
     include_current: bool,
 ) -> Result<(Vec<JointVariable>, usize), ModelError> {
-    if axes.is_empty()
-        || axes.len() > 10_000
-        || graph.assembly.relationships.is_empty()
-        || graph.assembly.relationships.len() > 10_000
-    {
+    let relationships = graph.assembly.effective_relationships();
+    if axes.is_empty() || axes.len() > 10_000 || !(1..=10_000).contains(&relationships.len()) {
         return Err(ModelError::new(
             "joint branch search needs 1..10000 axes and relationships",
         ));
@@ -90,7 +87,7 @@ pub fn checked_axes(
         }
         variables.push(axis.variable.clone());
     }
-    Influence::new(graph, &variables, length)?;
+    Influence::new(graph, &relationships, &variables, length)?;
     if (product + usize::from(include_current))
         .checked_mul(axes.len())
         .is_none_or(|count| count > 1_000_000)

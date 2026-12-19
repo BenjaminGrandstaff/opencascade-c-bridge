@@ -196,6 +196,7 @@ fn placement_material_suppression_and_drawings_do_not_rebuild_local_geometry() {
         id: "hidden".into(),
         overrides: BTreeMap::new(),
         suppressed: BTreeSet::from(["pinned".into()]),
+        ..Configuration::default()
     });
     after.assembly.active_configuration = Some("hidden".into());
     let report = before.change_impact(&after).unwrap();
@@ -316,6 +317,7 @@ fn active_configuration_and_joint_coordinates_affect_resolved_inputs() {
             )]),
         )]),
         suppressed: BTreeSet::new(),
+        ..Configuration::default()
     });
     after.assembly.active_configuration = Some("wide".into());
     assert_eq!(before.change_impact(&after).unwrap().instances.len(), 2);

@@ -62,7 +62,7 @@ results to decide whether to revise the request.
 ```json
 {
   "schema": "occb-model-request-v1",
-  "model": { "schema_version": 187, "...": "complete ModelDocument" },
+  "model": { "schema_version": 189, "...": "complete ModelDocument" },
   "outputs": [{ "instance": "bracket", "output": "body" }],
   "edits": [{
     "instance": "bracket",
@@ -299,6 +299,13 @@ keeps that ID and supplies the new `configuration` definition. Definitions can
 set `overrides` by instance and parameter, and list `suppressed` instance IDs.
 Configuration edits are recorded in the revision history.
 
+Model schema 189 lets a configuration supply its own `placements` and
+`relationships`. `placements` maps instance IDs to local placements.
+`relationships` maps a mate ID to a replacement or configuration-only mate,
+or to `null` to disable an inherited mate. A `relationship_satisfied`
+requirement checks the mate where it is active and reports it as inactive
+elsewhere.
+
 For example, replace the `compact` configuration's suppression list.
 
 ```json
@@ -385,9 +392,15 @@ omitted. It moves only the listed instances and reports the solved placements,
 relationship residuals, and remaining degrees of freedom. The `expected`
 placements match the accepted model, including when the same edit sets a new
 starting placement. Mate endpoints can use declared points, axes, and planes,
-or planes derived from generated geometry. For a supplier STEP solid, define
+as well as planes and circular-edge axes derived from generated geometry. For a supplier STEP solid, define
 the housing datum as a `face_plane` with the STEP feature as `input` and a
 selector such as `{"named": "mounting-face"}` as `face`.
+
+To save a solved pose for one assembly variant, select it with `configuration`
+and set `placement_solve.scope` to `configuration`. The placement guards match
+the accepted variant's effective placements. The default `shared` scope saves
+solved placements in the base assembly. Use `configuration_checks` to check
+each selected variant with its own placements and mates.
 
 Preview and edit report checks for new and replaced mates and for mates that
 touch moved instances. Geometry-backed mates are also checked when an edit
@@ -400,22 +413,40 @@ same solved placements and the model's engineering requirements in other
 variants. An unsolved placement, an affected mate that fails its check, or a
 required engineering failure blocks publication.
 
+#### Solve several configurations in one edit
+
+Use `configuration_placement_solves` when a revision needs to move parts in
+several variants. Each entry has a `configuration` ID and a `free` list with
+the same `instance` and `expected` placement fields as `placement_solve`.
+The expected placements come from the accepted model for each named variant.
+Choose one of these two solve fields per request.
+
+The solver works on each configuration independently and reports the results
+in request order under `configuration_placement_solves`. Every solved
+configuration is automatically included in `configuration_checks`. Extra
+configurations and a BOM drawing can still be supplied there. The edit is
+published only when all requested solves, reference checks, and required
+engineering checks pass. `configuration` still selects which variant to
+export. A request can solve up to 16 configurations, with up to 128 free
+instances per configuration and 256 across the request.
+
 #### Guided repair for STEP mates
 
 `--preview-edit` and `occt_preview_edit_build` report `repair_options` on
-`relationship_checks` rows for missing or ambiguous plane datums sourced
-from a STEP feature. Look in the selected configuration's results when the
-failure occurs in a secondary configuration. The preview keeps the failure
+`relationship_checks` rows for missing or ambiguous face planes and circular
+edge axes sourced from a STEP feature. Look in the selected configuration's
+results when the failure occurs in a secondary configuration. The preview keeps the failure
 status while showing the available repairs.
 
-- `selector_matches` lists the planar faces returned by the existing selector.
-  `step_output` lists likely alternatives on the STEP output when the selector
-  cannot return candidates. When the accepted plane resolves, candidates are
-  ordered by normal alignment and proximity to that plane.
-- Each candidate includes its family-local `center_mm`, `normal`, and
-  `area_mm2`. A `change` is provided when a centroid selector uniquely selects
-  that face within a 0.01 mm radius. The suggested action changes the source
-  datum and retains its existing face offset.
+- `selector_matches` lists eligible topology returned by the existing
+  selector. `step_output` lists alternatives when that selector cannot return
+  candidates. Candidates are ordered by alignment and proximity when the
+  accepted datum resolves.
+- Each candidate includes its family-local `center_mm`. Planar faces include
+  `normal` and `area_mm2`. Circular rims include `axis_direction` and
+  `radius_mm`. A `change` is provided for a candidate uniquely identified by
+  a centroid selector within 0.01 mm. Circular rim repairs also guard the
+  radius. Planar repairs retain the original face offset.
 - Copy the chosen candidate's `change` into the same revision request,
   replacing any existing change for that datum. Keep `placement_solve` and
   `configuration_checks` in the request. Preview again to see the solved
@@ -423,7 +454,26 @@ status while showing the available repairs.
 
 Preview shows up to eight candidates per repair target, with the full count.
 It examines up to four repair targets per configuration and scans STEP
-outputs with up to 2,048 faces.
+outputs with up to 2,048 faces or edges per target.
+
+#### Concentric mates on STEP bores
+
+Model schema 188 adds `circular_edge_axis`. Select an analytic circular rim
+on the imported solid. Mate the resulting axis to a fastener's shank datum
+using `coincident`, then use `minimum_clearance` to check physical fit across
+configurations. The datum uses the rim's measured center and axis direction.
+
+```json
+{
+  "id": "mounting-bore",
+  "kind": {
+    "circular_edge_axis": {
+      "input": "supplier-step",
+      "edge": {"named": "mounting-bore-rim"}
+    }
+  }
+}
+```
 
 ## Checks and scale
 

@@ -366,6 +366,145 @@ fn length(value: f64) -> Value {
 }
 
 #[test]
+fn guided_bore_repair_moves_fastener_and_checks_fit_in_both_configurations() {
+    let workspace = Workspace::new();
+    let session = Session::new().unwrap();
+    let stock = session
+        .create_box(Vec3::new(0.0, 0.0, 0.0), Vec3::new(40.0, 30.0, 20.0))
+        .unwrap();
+    let bore = |name: &str, x| {
+        let cutter = session
+            .create_cylinder(
+                Vec3::new(x, 15.0, -1.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                2.0,
+                22.0,
+            )
+            .unwrap();
+        let path = workspace.0.join(name);
+        session
+            .save_step(&session.cut(&stock, &cutter).unwrap(), &path)
+            .unwrap();
+        json!({"id":"source","operation":{"step_solid":{"step":fs::read_to_string(path).unwrap()}}})
+    };
+    let old = bore("old.step", 10.0);
+    let revised = bore("revised.step", 14.0);
+    let axis = json!({"literal": VectorQuantity::scalars(0.0,0.0,1.0)});
+    let scalar = |value| json!({"scalar": length(value)});
+    let start = Placement::translated(VectorQuantity::lengths(
+        10.0,
+        15.0,
+        -1.0,
+        LengthUnit::Millimeter,
+    ));
+    let housing = json!({"instance":"housing","output":"source"});
+    let fastener = json!({"instance":"fastener","output":"pin"});
+    let outputs = json!([housing, fastener]);
+    let model = json!({
+        "schema_version":occt_parametric::CURRENT_SCHEMA_VERSION,
+        "family":{"id":"housing","version":1,"parameters":[],"features":[old],"requirements":[],
+            "datums":[{"id":"bore","kind":{"circular_edge_axis":{"input":"source","edge":{
+                "nearest_center":{"target":point(10.0,15.0,20.0),"maximum_distance":{"literal":length(0.01)}}
+            }}}}]},
+        "additional_families":[{"id":"fastener","version":1,"requirements":[],
+            "parameters":[{"id":"radius","parameter_type":{"scalar":"length"},"default":scalar(1.75)}],
+            "datums":[{"id":"shank","kind":{"axis":{"origin":point(0.0,0.0,0.0),"direction":axis}}}],
+            "features":[{"id":"pin","operation":{"cylinder":{"origin":point(0.0,0.0,0.0),"axis":axis,
+                "radius":{"parameter":"radius"},"height":{"literal":length(22.0)}}}}]}],
+        "instances":[{"base":{"id":"housing","overrides":{},"provenance":"test"}},
+            {"base":{"id":"fastener","family":"fastener","placement":start,"overrides":{},"provenance":"test"}}],
+        "assembly":{"configurations":[{"id":"production"},{"id":"service","overrides":{"fastener":{"radius":scalar(1.9)}}}],
+            "relationships":[{"id":"concentric","kind":"coincident","first":{"instance":"housing","datum":"bore"},
+                "second":{"instance":"fastener","datum":"shank"}}],
+            "requirements":[{"id":"fastener-fit","version":1,"kind":"assembly","priority":"required","provenance":"test",
+                "statement":"Fastener clears the bore wall","rule":{"minimum_clearance":{"first":{"explicit":[housing]},
+                    "second":{"explicit":[fastener]},"minimum":length(0.05)}}}]}
+    });
+    let built = workspace.0.join("assembled");
+    let (ok, report) = submit(&[], &json!({"schema":"occb-model-request-v1","model":model,"outputs":outputs,"step":false,"preview":false}).to_string(), &built);
+    assert!(ok, "{report}");
+    let accepted = built.join("model.json");
+    let original = fs::read(&accepted).unwrap();
+    let mut request = json!({
+        "schema":"occb-model-edit-v1","model":serde_json::from_slice::<Value>(&original).unwrap(),"outputs":outputs,
+        "configuration":"production","configuration_checks":{"configurations":["production","service"]},
+        "step":false,"preview":false,"changes":[{"action":"replace_feature","family":"housing","expected":old,"feature":revised}],
+        "placement_solve":{"free":[{"instance":"fastener","expected":start}]},
+        "revision":{"id":"bore-revision","author":"test","recorded_at":"2026-12-19","message":"Move supplier bore"}
+    });
+    let (ok, report) = submit(
+        &["--preview-edit"],
+        &request.to_string(),
+        &workspace.0.join("broken"),
+    );
+    assert!(ok, "{report}");
+    assert_eq!(report["placement_solve"]["solved"], false);
+    let repair = &report["relationship_checks"][0]["repair_options"][0];
+    assert_eq!(repair["status"], "missing", "{report}");
+    assert_eq!(repair["candidate_count"], 2);
+    let candidate = &repair["candidates"][0];
+    assert!((candidate["center_mm"][0].as_f64().unwrap() - 14.0).abs() < 1e-6);
+    assert!((candidate["axis_direction"][2].as_f64().unwrap().abs() - 1.0).abs() < 1e-6);
+    assert!((candidate["radius_mm"].as_f64().unwrap() - 2.0).abs() < 1e-6);
+    let rejected = workspace.0.join("unrepaired");
+    let (ok, report) = submit(&["--edit"], &request.to_string(), &rejected);
+    assert!(!ok, "{report}");
+    assert!(!rejected.exists());
+    request["changes"]
+        .as_array_mut()
+        .unwrap()
+        .push(candidate["change"].clone());
+    request["reference_checks"] = json!([{"kind":"datum","instance":"housing","name":"bore"}]);
+    let mut oversized = request.clone();
+    let mut service = request["model"]["assembly"]["configurations"][1].clone();
+    let expected = service.clone();
+    service["overrides"]["fastener"]["radius"] = scalar(2.2);
+    oversized["changes"].as_array_mut().unwrap().push(json!({
+        "action":"replace_configuration","expected":expected,"configuration":service
+    }));
+    let rejected = workspace.0.join("oversized");
+    let (ok, report) = submit(&["--edit"], &oversized.to_string(), &rejected);
+    assert!(!ok, "{report}");
+    assert_eq!(report["stage"], "configurations");
+    assert_eq!(report["placement_solve"]["solved"], true);
+    assert_eq!(
+        report["configuration_checks"][1]["required_failures"],
+        json!(["assembly/fastener-fit"])
+    );
+    assert!(!rejected.exists());
+
+    let (ok, report) = submit(
+        &["--preview-edit"],
+        &request.to_string(),
+        &workspace.0.join("selected"),
+    );
+    assert!(ok, "{report}");
+    assert_eq!(report["configuration_checks_passed"], true);
+    assert_eq!(report["reference_checks"][0]["geometry"]["kind"], "axis");
+    let accepted_repair = workspace.0.join("repaired");
+    let (ok, report) = submit(&["--edit"], &request.to_string(), &accepted_repair);
+    assert!(ok, "{report}");
+    let saved =
+        ModelDocument::from_json(&fs::read_to_string(accepted_repair.join("model.json")).unwrap())
+            .unwrap();
+    for (configuration, gap) in [("production", 0.25), ("service", 0.10)] {
+        let mut graph = saved.instance_graph().unwrap();
+        graph.set_active_configuration(Some(configuration)).unwrap();
+        let generation = graph.regenerate_all(&session).unwrap();
+        let fit = generation
+            .check_pair(
+                &session,
+                &serde_json::from_value(housing.clone()).unwrap(),
+                &serde_json::from_value(fastener.clone()).unwrap(),
+                CollisionOptions::default(),
+            )
+            .unwrap();
+        assert!((fit.separation_mm - gap).abs() < 1e-6, "{fit:?}");
+    }
+    assert_eq!(fs::read(accepted).unwrap(), original);
+}
+
+#[test]
 fn repaired_supplier_revision_rebuilds_both_configurations_with_clearance_and_bom() {
     let workspace = Workspace::new();
     let old = supplier_revision(&workspace.0.join("old.step"), false, 20.0);

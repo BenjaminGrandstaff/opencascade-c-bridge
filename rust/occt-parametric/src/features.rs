@@ -33,7 +33,7 @@ mod ribs;
 pub(crate) mod sketch_projection;
 pub use sketch_projection::PartInstanceProjection;
 pub(crate) mod sketch_support;
-pub use sketch_support::PartInstanceSupport;
+pub use sketch_support::{PartInstanceSupport, geometry_datums};
 mod split;
 mod sweeps;
 mod thicken;

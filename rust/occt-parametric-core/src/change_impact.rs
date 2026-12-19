@@ -115,7 +115,10 @@ impl ModelDocument {
             assembly_needs_verification: relevant
                 || family_requirements_changed(self, after)
                 || self.assembly.requirements != after.assembly.requirements
-                || self.assembly.relationships != after.assembly.relationships,
+                || self.assembly.relationships != after.assembly.relationships
+                || self.assembly.configurations != after.assembly.configurations
+                || self.assembly.effective_relationships()
+                    != after.assembly.effective_relationships(),
         })
     }
 }
@@ -208,7 +211,7 @@ fn snapshots(graph: &InstanceGraph<'_>) -> Result<BTreeMap<String, Snapshot>, Mo
             id.clone(),
             Snapshot {
                 variant,
-                placement: node.placement(),
+                placement: graph.effective_placement(id)?,
                 frames: chain,
                 material,
                 suppressed: suppressed.contains(id.as_str()),

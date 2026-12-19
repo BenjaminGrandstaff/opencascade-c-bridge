@@ -10,6 +10,7 @@ pub struct Influence {
 impl Influence {
     pub fn new(
         graph: &InstanceGraph<'_>,
+        relationships: &[&AssemblyRelationship],
         free: &[JointVariable],
         length: f64,
     ) -> Result<Self, ModelError> {
@@ -23,9 +24,9 @@ impl Influence {
         let mut row_count = 0;
         let mut result = Self {
             relationships: vec![Vec::new(); free.len()],
-            first_rows: Vec::with_capacity(graph.assembly.relationships.len()),
+            first_rows: Vec::with_capacity(relationships.len()),
         };
-        for (index, relation) in graph.assembly.relationships.iter().enumerate() {
+        for (index, relation) in relationships.iter().enumerate() {
             let mut columns = BTreeSet::new();
             for reference in [&relation.first, &relation.second] {
                 if !instances.contains_key(reference.instance.as_str()) {

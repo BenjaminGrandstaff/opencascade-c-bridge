@@ -161,8 +161,12 @@ impl<'definition> InstanceGraph<'definition> {
         self.validate_free_instances(free)?;
         let involved = self
             .assembly
-            .relationships
-            .iter()
+            .effective_relationships()
+            .into_iter()
+            .filter(|mate| {
+                !self.is_suppressed(&mate.first.instance)
+                    && !self.is_suppressed(&mate.second.instance)
+            })
             .filter(|relationship| {
                 free.contains(&relationship.first.instance.as_str())
                     || free.contains(&relationship.second.instance.as_str())
@@ -191,7 +195,15 @@ impl<'definition> InstanceGraph<'definition> {
         let mut candidate = self.clone();
         for (index, (instance, pivot)) in free.iter().zip(&problem.pivots).enumerate() {
             let unknowns = &fit.unknowns[index * UNKNOWNS_PER_INSTANCE..][..UNKNOWNS_PER_INSTANCE];
-            candidate.set_placement(instance, placement_from_unknowns(unknowns, *pivot))?;
+            let placement = placement_from_unknowns(unknowns, *pivot);
+            if let Some(configuration) = self
+                .active_configuration()
+                .filter(|_| self.assembly.configured_placement(instance).is_some())
+            {
+                candidate.set_configuration_placement(configuration, instance, placement)?;
+            } else {
+                candidate.set_placement(instance, placement)?;
+            }
         }
         let checks = involved
             .iter()
@@ -284,11 +296,7 @@ impl<'definition> InstanceGraph<'definition> {
     /// The instance's placement as a rotation vector about `pivot` followed
     /// by a translation: `x -> R(x - pivot) + pivot + t` with `t = P(pivot) - pivot`.
     fn placement_unknowns(&self, instance: &str, pivot: Vec3) -> Result<Vec<f64>, ModelError> {
-        let placement = self
-            .node(instance)
-            .ok_or_else(|| ModelError::new(format!("unknown instance '{instance}'")))?
-            .placement()
-            .normalized()?;
+        let placement = self.effective_placement(instance)?.normalized()?;
         let rotation = match placement.rotation {
             Some((_, axis, angle)) => scale(axis, angle / length(axis)),
             None => Vec3::new(0.0, 0.0, 0.0),
