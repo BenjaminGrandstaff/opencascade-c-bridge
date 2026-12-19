@@ -126,6 +126,16 @@ pub enum Change {
         family: String,
         expected: Box<DatumDefinition>,
     },
+    AddConfiguration {
+        configuration: Box<Configuration>,
+    },
+    ReplaceConfiguration {
+        expected: Box<Configuration>,
+        configuration: Box<Configuration>,
+    },
+    RemoveConfiguration {
+        expected: Box<Configuration>,
+    },
 }
 /// What a timeline change does.
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -162,45 +172,45 @@ pub enum TimelineAction {
     },
 }
 impl Change {
-    fn family(&self) -> &str {
+    fn identity(&self) -> (Option<&str>, &str, &str) {
         match self {
-            Self::Timeline { family, .. }
-            | Self::CheckoutFeature { family, .. }
-            | Self::SuppressFeature { family, .. }
-            | Self::MoveFeature { family, .. }
-            | Self::EditSketch { family, .. }
-            | Self::AddFeature { family, .. }
-            | Self::ReplaceFeature { family, .. }
-            | Self::RemoveFeature { family, .. }
-            | Self::AddParameter { family, .. }
-            | Self::AddRequirement { family, .. }
-            | Self::AddReference { family, .. }
-            | Self::ReplaceReference { family, .. }
-            | Self::RemoveReference { family, .. }
-            | Self::AddDatum { family, .. }
-            | Self::ReplaceDatum { family, .. }
-            | Self::RemoveDatum { family, .. } => family,
-        }
-    }
-    fn identity(&self) -> (&str, &str) {
-        match self {
-            Self::Timeline { .. } => ("timeline", "timeline"),
-            Self::CheckoutFeature { .. } => ("checkout", "head"),
-            Self::SuppressFeature { feature, .. } => ("suppression", feature),
-            Self::MoveFeature { feature, .. } => ("order", feature),
-            Self::EditSketch { feature, .. } => ("feature", feature),
-            Self::AddFeature { feature, .. } | Self::ReplaceFeature { feature, .. } => {
-                ("feature", &feature.id)
+            Self::Timeline { family, .. } => (Some(family), "timeline", "timeline"),
+            Self::CheckoutFeature { family, .. } => (Some(family), "checkout", "head"),
+            Self::SuppressFeature {
+                family, feature, ..
+            } => (Some(family), "suppression", feature),
+            Self::MoveFeature {
+                family, feature, ..
+            } => (Some(family), "order", feature),
+            Self::EditSketch {
+                family, feature, ..
+            } => (Some(family), "feature", feature),
+            Self::AddFeature { family, feature }
+            | Self::ReplaceFeature {
+                family, feature, ..
+            } => (Some(family), "feature", &feature.id),
+            Self::RemoveFeature { family, expected } => (Some(family), "feature", &expected.id),
+            Self::AddParameter { family, parameter } => (Some(family), "parameter", &parameter.id),
+            Self::AddRequirement {
+                family,
+                requirement,
+            } => (Some(family), "requirement", &requirement.id),
+            Self::AddReference { family, reference }
+            | Self::ReplaceReference {
+                family, reference, ..
+            } => (Some(family), "reference", &reference.name),
+            Self::RemoveReference { family, expected } => {
+                (Some(family), "reference", &expected.name)
             }
-            Self::RemoveFeature { expected, .. } => ("feature", &expected.id),
-            Self::AddParameter { parameter, .. } => ("parameter", &parameter.id),
-            Self::AddRequirement { requirement, .. } => ("requirement", &requirement.id),
-            Self::AddReference { reference, .. } | Self::ReplaceReference { reference, .. } => {
-                ("reference", &reference.name)
+            Self::AddDatum { family, datum } | Self::ReplaceDatum { family, datum, .. } => {
+                (Some(family), "datum", &datum.id)
             }
-            Self::RemoveReference { expected, .. } => ("reference", &expected.name),
-            Self::AddDatum { datum, .. } | Self::ReplaceDatum { datum, .. } => ("datum", &datum.id),
-            Self::RemoveDatum { expected, .. } => ("datum", &expected.id),
+            Self::RemoveDatum { family, expected } => (Some(family), "datum", &expected.id),
+            Self::AddConfiguration { configuration }
+            | Self::ReplaceConfiguration { configuration, .. } => {
+                (None, "configuration", &configuration.id)
+            }
+            Self::RemoveConfiguration { expected } => (None, "configuration", &expected.id),
         }
     }
 }
@@ -489,22 +499,23 @@ fn apply(model: &mut ModelDocument, changes: &[Change]) -> Result<(), Failure> {
     let mut seen = HashSet::new();
     let mut groups = HashMap::<&str, Vec<&Change>>::new();
     for change in changes {
-        if !families.contains(change.family()) {
+        let (family, kind, id) = change.identity();
+        if let Some(family) = family
+            && !families.contains(family)
+        {
+            return Err(failure("patch", format!("unknown family '{family}'")));
+        }
+        if !seen.insert((family, kind, id)) {
+            let scope = family.map_or_else(String::new, |family| format!(" in family '{family}'"));
             return Err(failure(
                 "patch",
-                format!("unknown family '{}'", change.family()),
+                format!("duplicate edit for {kind} '{id}'{scope}"),
             ));
         }
-        let (kind, id) = change.identity();
-        if !seen.insert((change.family(), kind, id)) {
-            return Err(failure(
-                "patch",
-                format!(
-                    "duplicate edit for {kind} '{id}' in family '{}'",
-                    change.family()
-                ),
-            ));
-        }
+        let Some(family) = family else {
+            configurations::apply(&mut model.assembly.configurations, id, change)?;
+            continue;
+        };
         if let Change::ReplaceFeature {
             expected, feature, ..
         } = change
@@ -531,7 +542,7 @@ fn apply(model: &mut ModelDocument, changes: &[Change]) -> Result<(), Failure> {
         {
             return Err(failure("patch", "replacement must preserve the datum ID"));
         }
-        groups.entry(change.family()).or_default().push(change);
+        groups.entry(family).or_default().push(change);
     }
     for family in std::iter::once(&mut model.family).chain(&mut model.additional_families) {
         if let Some(changes) = groups.get(family.id.as_str())

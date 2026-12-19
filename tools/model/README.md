@@ -289,10 +289,32 @@ assembly when `configuration` is omitted.
 The same field is available in the MCP tools `occt_preview_edit_build`
 and `occt_edit_build`.
 
+### Edit assembly configurations
+
+Use `add_configuration`, `replace_configuration`, or `remove_configuration`
+in a guarded edit's `changes` array. Configuration edits address the assembly
+directly. An addition requires a new ID. A replacement or removal requires the
+complete `expected` configuration from the accepted `model.json`. A replacement
+keeps that ID and supplies the new `configuration` definition. Definitions can
+set `overrides` by instance and parameter, and list `suppressed` instance IDs.
+Configuration edits are recorded in the revision history.
+
+For example, replace the `compact` configuration's suppression list.
+
+```json
+{
+  "action": "replace_configuration",
+  "expected": {"id": "compact", "suppressed": ["high", "spacer"]},
+  "configuration": {"id": "compact", "suppressed": ["high"]}
+}
+```
+
 ### Verify multiple assembly configurations
 
-Add `configuration_checks` to the same edit request to verify named
-configurations of the candidate before accepting it.
+Add `configuration_checks` to verify named configurations of the candidate
+before accepting it. The checks can include configurations added or replaced in
+the same edit. If you omit both `configuration` and `configuration_checks`, the
+edit verifies geometry using the base assembly.
 
 ```json
 {

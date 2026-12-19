@@ -4,6 +4,61 @@ use super::*;
 const MAX_CONFIGURATIONS: usize = 16;
 const MAX_ROWS: usize = 32;
 
+pub(super) fn apply(
+    configurations: &mut Vec<Configuration>,
+    id: &str,
+    change: &Change,
+) -> Result<(), Failure> {
+    let (expected, replacement) = match change {
+        Change::AddConfiguration { configuration } => (None, Some(configuration.as_ref())),
+        Change::ReplaceConfiguration {
+            expected,
+            configuration,
+        } => {
+            if expected.id != configuration.id {
+                return Err(failure(
+                    "patch",
+                    "replacement must preserve the configuration ID",
+                ));
+            }
+            (Some(expected.as_ref()), Some(configuration.as_ref()))
+        }
+        Change::RemoveConfiguration { expected } => (Some(expected.as_ref()), None),
+        _ => unreachable!("dispatched configuration edit"),
+    };
+    let index = configurations.iter().position(|entry| entry.id == id);
+    match (index, expected, replacement) {
+        (Some(index), Some(expected), Some(replacement)) if &configurations[index] == expected => {
+            configurations[index] = replacement.clone();
+        }
+        (Some(index), Some(expected), None) if &configurations[index] == expected => {
+            configurations.remove(index);
+        }
+        (Some(_), None, _) => {
+            return Err(failure(
+                "conflict",
+                format!("configuration '{id}' already exists"),
+            ));
+        }
+        (None, None, Some(replacement)) => {
+            configurations.push(replacement.clone());
+        }
+        (None, Some(_), _) => {
+            return Err(failure(
+                "conflict",
+                format!("expected configuration '{id}' is missing"),
+            ));
+        }
+        _ => {
+            return Err(failure(
+                "conflict",
+                format!("configuration '{id}' differs from expected snapshot"),
+            ));
+        }
+    }
+    Ok(())
+}
+
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(super) struct ConfigurationChecks {

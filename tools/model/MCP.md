@@ -267,6 +267,8 @@ instance parameter overrides; STEP/STL/preview flags match `occt_build`.
 `occt_build` now returns `model_sha256`, and `occt_inspect_build` returns
 `source: { build_id, model_sha256 }`. Use the fingerprint from the snapshot
 actually inspected, rather than guessing the current feature definitions.
+The same tools support guarded assembly configuration changes and verification
+of several configurations in one request. See [assembly configurations](README.md#edit-assembly-configurations).
 
 ```json
 {

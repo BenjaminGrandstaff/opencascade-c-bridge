@@ -354,6 +354,93 @@ class McpTests(unittest.TestCase):
         self.assertIn('volume.limit', [row['requirement'] for row in failed['structuredContent']['verification'] if row['status'] == 'failed'])
         self.assertEqual(len(list((self.root / 'builds').iterdir())), 2)
 
+    def test_guarded_assembly_configuration_lifecycle(self):
+        request = self.client.tool('occt_get_example', dict(name='shaft'))['structuredContent']
+        request.update(step=False, stl=False, preview=False)
+        model = request['model']
+
+        def radius(value):
+            return dict(scalar=dict(value=value, dimension='length', unit='millimeter'))
+
+        model['family']['parameters'] = [dict(id='radius', parameter_type=dict(scalar='length'), default=radius(5))]
+        model['family']['features'][0]['operation']['cylinder']['radius'] = dict(parameter='radius')
+        model['instances'].append(dict(base=dict(id='spare', overrides={}, provenance='test')))
+        result = self.client.tool('occt_build', request)
+        self.assertFalse(result['isError'], result)
+        parent = result['structuredContent']
+        parent_model = pathlib.Path(parent['directory'], 'model.json')
+        original = parent_model.read_bytes()
+
+        def edit(source, changes, revision, configurations=()):
+            arguments = dict(build_id=source['build_id'], expected_model_sha256=source['model_sha256'],
+                             changes=changes, outputs=request['outputs'], step=False, preview=False,
+                             revision=dict(id=revision, author='test', recorded_at='test-time', message=revision))
+            if configurations:
+                arguments.update(configuration=configurations[0],
+                                 configuration_checks=dict(configurations=list(configurations)))
+            return arguments
+
+        compact = dict(id='compact', overrides=dict(shaft=dict(radius=radius(6))), suppressed=['spare'])
+        add = edit(parent, [dict(action='add_configuration', configuration=compact)], 'create-compact', ('compact',))
+        tools = self.client.call('tools/list')['result']['tools']
+        schema = next(tool['inputSchema'] for tool in tools if tool['name'] == 'occt_edit_build')
+        jsonschema.validate(add, schema)
+        preview = self.client.tool('occt_preview_edit_build', add)
+        self.assertFalse(preview['isError'], preview)
+        self.assertTrue(preview['structuredContent']['report']['configuration_checks_passed'])
+        added = self.client.tool('occt_edit_build', add)
+        self.assertFalse(added['isError'], added)
+        child = added['structuredContent']
+        self.assertAlmostEqual(child['report']['outputs'][0]['volume_mm3'], math.pi * 6**2 * 60)
+        self.assertEqual([row['scope'] for row in child['report']['configuration_checks'][0]['verification']], ['shaft'])
+        child_model = pathlib.Path(child['directory'], 'model.json')
+        accepted = child_model.read_bytes()
+        saved = json.loads(accepted)
+        self.assertEqual(saved['assembly']['configurations'], [compact])
+        self.assertEqual(saved['family']['version'], model['family']['version'])
+        self.assertEqual(parent_model.read_bytes(), original)
+
+        # An edit through the current accepted hash still needs the exact configuration snapshot.
+        revised = dict(id='compact', overrides=dict(shaft=dict(radius=radius(8))))
+        stale = edit(child, [dict(action='replace_configuration', expected=dict(id='compact'), configuration=revised)],
+                     'stale-compact', ('compact',))
+        failure = self.client.tool('occt_edit_build', stale)
+        self.assertTrue(failure['isError'], failure)
+        self.assertEqual(failure['structuredContent']['stage'], 'conflict')
+        duplicate = edit(child, [dict(action='add_configuration', configuration=revised)], 'duplicate-compact')
+        failure = self.client.tool('occt_edit_build', duplicate)
+        self.assertTrue(failure['isError'], failure)
+        self.assertEqual(failure['structuredContent']['stage'], 'conflict')
+
+        invalid = dict(id='compact', overrides=dict(shaft=dict(radius=radius(-1))))
+        failure = self.client.tool('occt_edit_build', edit(child, [dict(action='replace_configuration', expected=compact,
+            configuration=invalid)], 'invalid-compact', ('compact',)))
+        self.assertTrue(failure['isError'], failure)
+        self.assertEqual(failure['structuredContent']['stage'], 'configurations')
+        self.assertFalse(failure['structuredContent']['configuration_checks_passed'])
+        self.assertEqual(child_model.read_bytes(), accepted)
+
+        updated = self.client.tool('occt_edit_build', edit(child, [dict(action='replace_configuration', expected=compact,
+            configuration=revised)], 'update-compact', ('compact',)))
+        self.assertFalse(updated['isError'], updated)
+        updated = updated['structuredContent']
+        self.assertAlmostEqual(updated['report']['outputs'][0]['volume_mm3'], math.pi * 8**2 * 60)
+        self.assertEqual([row['scope'] for row in updated['report']['configuration_checks'][0]['verification']], ['shaft', 'spare'])
+
+        stale_remove = edit(updated, [dict(action='remove_configuration', expected=compact)], 'stale-removal')
+        failure = self.client.tool('occt_edit_build', stale_remove)
+        self.assertTrue(failure['isError'], failure)
+        self.assertEqual(failure['structuredContent']['stage'], 'conflict')
+        removed = self.client.tool('occt_edit_build', edit(updated, [dict(action='remove_configuration', expected=revised)],
+            'remove-compact'))
+        self.assertFalse(removed['isError'], removed)
+        removed = removed['structuredContent']
+        self.assertAlmostEqual(removed['report']['outputs'][0]['volume_mm3'], math.pi * 5**2 * 60)
+        restored = json.loads(pathlib.Path(removed['directory'], 'model.json').read_bytes())
+        self.assertFalse(restored.get('assembly', {}).get('configurations'))
+        self.assertEqual(len(restored['revisions']), 3)
+        self.assertEqual(restored['revisions'][0]['changes'][0]['path'][1], {'field': 'configurations'})
+
     def test_annotated_viewer_sketch_conflicts_and_diagnostic_build_separation(self):
         request = self.client.tool('occt_get_example',dict(name='sketch-block'))['structuredContent']
         schema = self.client.tool('occt_get_schema',dict(name='view'))['structuredContent']
