@@ -400,25 +400,42 @@ fn guided_bore_repair_moves_fastener_and_checks_fit_in_both_configurations() {
     let housing = json!({"instance":"housing","output":"source"});
     let fastener = json!({"instance":"fastener","output":"pin"});
     let outputs = json!([housing, fastener]);
+    let top = |id| {
+        json!({"id":id,"kind":{"face_plane":{"input":"source","distance":{"literal":length(0.0)},
+            "face":{"at_extreme":{"axis":"z","extremum":"maximum","tolerance":{"literal":length(1e-6)}}}
+        }}})
+    };
     let model = json!({
         "schema_version":occt_parametric::CURRENT_SCHEMA_VERSION,
         "family":{"id":"housing","version":1,"parameters":[],"features":[old],"requirements":[],
             "datums":[{"id":"bore","kind":{"circular_edge_axis":{"input":"source","edge":{
                 "nearest_center":{"target":point(10.0,15.0,20.0),"maximum_distance":{"literal":length(0.01)}}
-            }}}}]},
+            }}}},top("deck")]},
         "additional_families":[{"id":"fastener","version":1,"requirements":[],
             "parameters":[{"id":"radius","parameter_type":{"scalar":"length"},"default":scalar(1.75)}],
-            "datums":[{"id":"shank","kind":{"axis":{"origin":point(0.0,0.0,0.0),"direction":axis}}}],
+            "datums":[{"id":"shank","kind":{"axis":{"origin":point(0.0,0.0,0.0),"direction":axis}}},
+                {"id":"head","kind":{"point":{"origin":point(0.0,0.0,22.0)}}}],
             "features":[{"id":"pin","operation":{"cylinder":{"origin":point(0.0,0.0,0.0),"axis":axis,
                 "radius":{"parameter":"radius"},"height":{"literal":length(22.0)}}}}]}],
         "instances":[{"base":{"id":"housing","overrides":{},"provenance":"test"}},
             {"base":{"id":"fastener","family":"fastener","placement":start,"overrides":{},"provenance":"test"}}],
-        "assembly":{"configurations":[{"id":"production"},{"id":"service","overrides":{"fastener":{"radius":scalar(1.9)}}}],
+        "drawings":[{"id":"bom","title":"Bracket assembly","paper_size_mm":[210.0,297.0],
+            "parts_list":{"position_mm":[25.0,180.0],"part_numbers":{"housing":"BR-A"}},
+            "views":[{"id":"front","outputs":outputs,"origin":VectorQuantity::lengths(0.0,0.0,0.0,LengthUnit::Millimeter),
+                "direction":VectorQuantity::scalars(0.0,0.0,1.0),"x_axis":VectorQuantity::scalars(1.0,0.0,0.0),
+                "paper_origin_mm":[20.0,20.0],"scale":1.0,"show_hidden":false}]}],
+        "assembly":{"configurations":[{"id":"production"},{"id":"service","overrides":{"fastener":{"radius":scalar(1.9)}},
+            "relationships":{"concentric":{"id":"concentric","kind":"coincident","first":{"instance":"housing","datum":"bore"},
+                "second":{"instance":"fastener","datum":"shank"}}}}],
             "relationships":[{"id":"concentric","kind":"coincident","first":{"instance":"housing","datum":"bore"},
                 "second":{"instance":"fastener","datum":"shank"}}],
             "requirements":[{"id":"fastener-fit","version":1,"kind":"assembly","priority":"required","provenance":"test",
                 "statement":"Fastener clears the bore wall","rule":{"minimum_clearance":{"first":{"explicit":[housing]},
-                    "second":{"explicit":[fastener]},"minimum":length(0.05)}}}]}
+                    "second":{"explicit":[fastener]},"minimum":length(0.05)}}},
+                {"id":"head-height","version":1,"kind":"assembly","priority":"required","provenance":"test",
+                    "statement":"The head clears the mounting face","rule":{"datum_clearance":{
+                        "first":{"instance":"housing","datum":"deck"},"second":{"instance":"fastener","datum":"head"},
+                        "minimum":length(0.5),"maximum":length(1.5)}}}]}
     });
     let built = workspace.0.join("assembled");
     let (ok, report) = submit(&[], &json!({"schema":"occb-model-request-v1","model":model,"outputs":outputs,"step":false,"preview":false}).to_string(), &built);
@@ -502,6 +519,111 @@ fn guided_bore_repair_moves_fastener_and_checks_fit_in_both_configurations() {
         assert!((fit.separation_mm - gap).abs() < 1e-6, "{fit:?}");
     }
     assert_eq!(fs::read(accepted).unwrap(), original);
+
+    let model: Value = serde_json::from_slice(&original).unwrap();
+    let old_component = model["instances"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|node| node["base"]["id"] == "housing")
+        .unwrap();
+    let mut bracket = model["family"].clone();
+    bracket["id"] = json!("BR-B");
+    bracket["features"][0] = revised;
+    bracket["datums"][0]["id"] = json!("mounting-axis");
+    bracket["datums"][0]["kind"]["circular_edge_axis"]["edge"]["nearest_center"]["target"] =
+        point(14.0, 15.0, 20.0);
+    bracket["datums"][1] = top("mounting-face");
+    let mut swap = json!({
+        "schema":"occb-model-edit-v1","model":model,"outputs":outputs,"configuration":"production","step":false,"preview":false,
+        "configuration_checks":{"configurations":["production"],"bom_drawing":"bom"},
+        "configuration_placement_solves":[{"configuration":"production","free":[{"instance":"fastener","expected":start}]},
+            {"configuration":"service","free":[{"instance":"fastener","expected":start}]}],
+        "changes":[{"action":"add_family","definition":bracket},
+            {"action":"replace_component","instance":"housing","expected":old_component,"family":"BR-B",
+                "datum_map":{}}],
+        "revision":{"id":"bracket-swap","author":"test","recorded_at":"2026-12-19","message":"Install the BR-B bracket"}
+    });
+    let blocked = workspace.0.join("unmapped-bracket");
+    let (ok, report) = submit(&["--edit"], &swap.to_string(), &blocked);
+    assert!(!ok, "{report}");
+    assert_eq!(report["stage"], "component");
+    assert!(report["message"].as_str().unwrap().contains("concentric"));
+    assert!(!blocked.exists());
+
+    swap["changes"][1]["datum_map"]["bore"] = json!("mounting-axis");
+    let (ok, report) = submit(
+        &["--edit"],
+        &swap.to_string(),
+        &workspace.0.join("unmapped-clearance"),
+    );
+    assert!(!ok, "{report}");
+    assert!(report["message"].as_str().unwrap().contains("deck"));
+    swap["changes"][1]["datum_map"]["deck"] = json!("mounting-face");
+    let (ok, report) = submit(
+        &["--preview-edit"],
+        &swap.to_string(),
+        &workspace.0.join("preview-bracket"),
+    );
+    assert!(ok, "{report}");
+    assert_eq!(report["configuration_placement_solves_passed"], true);
+    assert_eq!(report["configuration_checks_passed"], true);
+    for row in report["configuration_checks"].as_array().unwrap() {
+        assert_eq!(row["bom_changes"]["before"][0]["part"], "BR-A");
+        assert_eq!(row["bom_changes"]["after"][0]["part"], "BR-B");
+        assert_eq!(
+            row["bom_changes"]["after"][0]["instances"],
+            json!(["housing"])
+        );
+    }
+
+    oversized["changes"] = json!([
+        swap["changes"][0],
+        swap["changes"][1],
+        oversized["changes"][2]
+    ]);
+    oversized.as_object_mut().unwrap().remove("placement_solve");
+    oversized
+        .as_object_mut()
+        .unwrap()
+        .remove("reference_checks");
+    oversized["configuration_placement_solves"] = swap["configuration_placement_solves"].clone();
+    let blocked = workspace.0.join("oversized-bracket");
+    let (ok, report) = submit(&["--edit"], &oversized.to_string(), &blocked);
+    assert!(!ok, "{report}");
+    assert_eq!(report["stage"], "configurations");
+    assert_eq!(
+        report["configuration_checks"][1]["required_failures"],
+        json!(["assembly/fastener-fit"])
+    );
+    assert!(!blocked.exists());
+
+    let replacement = workspace.0.join("accepted-bracket");
+    let (ok, report) = submit(&["--edit"], &swap.to_string(), &replacement);
+    assert!(ok, "{report}");
+    let saved =
+        ModelDocument::from_json(&fs::read_to_string(replacement.join("model.json")).unwrap())
+            .unwrap();
+    assert_eq!(
+        saved
+            .instance_graph()
+            .unwrap()
+            .resolve("housing")
+            .unwrap()
+            .definition
+            .id,
+        "BR-B"
+    );
+    assert_eq!(saved.assembly.relationships[0].first.datum, "mounting-axis");
+    assert_eq!(
+        saved.assembly.configurations[1].relationships["concentric"]
+            .as_ref()
+            .unwrap()
+            .first
+            .datum,
+        "mounting-axis"
+    );
+    assert_eq!(fs::read(built.join("model.json")).unwrap(), original);
 }
 
 #[test]

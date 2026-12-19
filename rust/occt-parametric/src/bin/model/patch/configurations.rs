@@ -62,6 +62,13 @@ impl ConfigurationChecks {
         selection: Option<Self>,
         solves: &assembly_edits::ConfigurationSolves,
     ) -> Result<Self, Failure> {
+        Self::including(selection, solves.configurations())
+    }
+
+    pub(super) fn including<'a>(
+        selection: Option<Self>,
+        configurations: impl Iterator<Item = &'a str>,
+    ) -> Result<Self, Failure> {
         if selection
             .as_ref()
             .is_some_and(|checks| checks.configurations.is_empty())
@@ -69,7 +76,7 @@ impl ConfigurationChecks {
             return Err(failure("request", "select 1..16 configurations to check"));
         }
         let mut selection = selection.unwrap_or_default();
-        for id in solves.configurations() {
+        for id in configurations {
             if !selection
                 .configurations
                 .iter()
@@ -81,7 +88,7 @@ impl ConfigurationChecks {
         if selection.configurations.len() > MAX_CONFIGURATIONS {
             return Err(failure(
                 "request",
-                "select at most 16 configurations across solves and checks",
+                "an edit can verify at most 16 configurations",
             ));
         }
         Ok(selection)
@@ -94,6 +101,7 @@ impl ConfigurationChecks {
         checks: &[references::ReferenceCheck],
         mates: &HashSet<String>,
         repair_source: Option<&ModelDocument>,
+        replacements: Option<&components::Replacements<'_>>,
     ) -> Result<Results, Failure> {
         if !(1..=MAX_CONFIGURATIONS).contains(&self.configurations.len()) {
             return Err(failure("request", "select 1..16 configurations to check"));
@@ -145,7 +153,7 @@ impl ConfigurationChecks {
             let session = Session::new().map_err(|e| failure("kernel", e))?;
             let mut row = json!({"configuration": id});
             // Regeneration refreshes driven patterns before reference checks.
-            let verification = verify(&mut configured, &session, drawing, &mut row);
+            let verification = verify(&mut configured, &session, drawing, replacements, &mut row);
             let references = references::evaluate(&configured, checks)?;
             references.attach(&mut row);
             let mates = assembly_edits::check(
@@ -176,6 +184,7 @@ fn verify(
     graph: &mut InstanceGraph<'_>,
     session: &Session,
     drawing: Option<&DrawingDefinition>,
+    replacements: Option<&components::Replacements<'_>>,
     row: &mut Value,
 ) -> Result<bool, Failure> {
     let generation = graph
@@ -196,6 +205,9 @@ fn verify(
             .parts_list_items(graph)
             .map_err(|e| model_failure("parts_list", e))?;
         row["bom"] = json!({"drawing": drawing.id, "item_count": parts.len(), "items": &parts[..parts.len().min(MAX_ROWS)]});
+        if let Some(replacements) = replacements {
+            row["bom_changes"] = replacements.bom_changes(drawing, graph, session, &parts)?;
+        }
     }
     Ok(failed.is_empty())
 }

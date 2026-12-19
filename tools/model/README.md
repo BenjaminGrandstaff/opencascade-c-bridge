@@ -456,6 +456,28 @@ Preview shows up to eight candidates per repair target, with the full count.
 It examines up to four repair targets per configuration and scans STEP
 outputs with up to 2,048 faces or edges per target.
 
+#### Replace a supplier component
+
+Use `replace_component` for an independent base instance. Set `instance` to
+its ID and `expected` to the complete instance node from the accepted model.
+Set `family` to the replacement family ID. To register a new supplier part in
+the same edit, include `add_family` with its complete `definition`.
+
+Supply a `datum_map` from the existing component's named datums to the
+replacement datums, including identity mappings for names you keep. This
+rewires assembly mates, configuration-specific mates, and datum clearance
+requirements. The replacement retains the instance ID, placement, frame, and
+configuration membership. Existing instance overrides carry forward unless
+you supply an `overrides` map. Keep output IDs that the assembly checks or
+drawings use available on the replacement family.
+
+All named configurations join the verification pass. Use
+`configuration_placement_solves` when each variant needs to reposition its
+mated components. Include `configuration_checks.bom_drawing` to get each
+variant's candidate BOM and `bom_changes` showing the previous and new part
+numbers and quantities for swapped components. An unmapped assembly datum
+or a failed required fit check blocks publication.
+
 #### Concentric mates on STEP bores
 
 Model schema 188 adds `circular_edge_axis`. Select an analytic circular rim

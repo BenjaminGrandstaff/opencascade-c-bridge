@@ -397,7 +397,8 @@ pub(super) fn affected_relationships(
     let mut ids = HashSet::new();
     for change in changes {
         match change {
-            Change::ReplacePlacement { instance, .. } => {
+            Change::ReplacePlacement { instance, .. }
+            | Change::ReplaceComponent { instance, .. } => {
                 moved.insert(instance);
             }
             Change::AddRelationship { relationship }

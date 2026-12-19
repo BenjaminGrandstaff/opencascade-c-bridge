@@ -3,6 +3,8 @@ use super::*;
 use std::collections::HashMap;
 #[path = "patch/assembly_edits.rs"]
 mod assembly_edits;
+#[path = "patch/components.rs"]
+mod components;
 #[path = "patch/configurations.rs"]
 mod configurations;
 #[path = "patch/mate_repair.rs"]
@@ -159,6 +161,19 @@ pub enum Change {
     RemoveRelationship {
         expected: Box<AssemblyRelationship>,
     },
+    /// Register a supplied family without adding an instance to the assembly.
+    AddFamily {
+        definition: Box<FamilyDefinition>,
+    },
+    /// Swap an independent component and map its assembly datum references.
+    ReplaceComponent {
+        instance: String,
+        expected: Box<InstanceNode>,
+        family: String,
+        datum_map: std::collections::BTreeMap<String, String>,
+        /// Replacement instance overrides. Existing overrides are kept when omitted.
+        overrides: Option<HashMap<String, ParameterValue>>,
+    },
 }
 /// What a timeline change does.
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -239,6 +254,8 @@ impl Change {
             Self::ReplaceRelationship { expected, .. } | Self::RemoveRelationship { expected } => {
                 (None, "relationship", &expected.id)
             }
+            Self::AddFamily { definition } => (None, "family", &definition.id),
+            Self::ReplaceComponent { instance, .. } => (None, "component", instance),
         }
     }
 }
@@ -311,6 +328,20 @@ fn edit(request: PatchRequest, destination: &Path, preview: bool) -> Result<Valu
     }
     let mut edited = original.clone();
     apply(&mut edited, &request.changes)?;
+    let replacements = components::Replacements::from_changes(&original, &request.changes);
+    let configuration_selection =
+        if replacements.is_some() && !edited.assembly.configurations.is_empty() {
+            Some(configurations::ConfigurationChecks::including(
+                configuration_selection,
+                edited
+                    .assembly
+                    .configurations
+                    .iter()
+                    .map(|entry| entry.id.as_str()),
+            )?)
+        } else {
+            configuration_selection
+        };
     if edited == original
         && request.edits.is_empty()
         && request.placement_solve.is_none()
@@ -405,6 +436,7 @@ fn edit(request: PatchRequest, destination: &Path, preview: bool) -> Result<Valu
                     &request.reference_checks,
                     &mates,
                     repair_source,
+                    replacements.as_ref(),
                 )
             })
             .transpose()?;
@@ -637,6 +669,11 @@ fn apply_guarded_entity<T: Clone + PartialEq>(
     Ok(())
 }
 fn apply(model: &mut ModelDocument, changes: &[Change]) -> Result<(), Failure> {
+    for change in changes {
+        if let Change::AddFamily { definition } = change {
+            components::add_family(model, definition)?;
+        }
+    }
     let families = std::iter::once(&model.family)
         .chain(&model.additional_families)
         .map(|f| f.id.as_str())
@@ -644,6 +681,7 @@ fn apply(model: &mut ModelDocument, changes: &[Change]) -> Result<(), Failure> {
     let mut seen = HashSet::new();
     let mut groups = HashMap::<&str, Vec<&Change>>::new();
     let mut placements = Vec::new();
+    let mut replacements = Vec::new();
     for change in changes {
         let (family, kind, id) = change.identity();
         if let Some(family) = family
@@ -661,6 +699,8 @@ fn apply(model: &mut ModelDocument, changes: &[Change]) -> Result<(), Failure> {
         let Some(family) = family else {
             match change {
                 Change::ReplacePlacement { .. } => placements.push(change),
+                Change::AddFamily { .. } => {}
+                Change::ReplaceComponent { .. } => replacements.push(change),
                 Change::AddRelationship { .. }
                 | Change::ReplaceRelationship { .. }
                 | Change::RemoveRelationship { .. } => {
@@ -711,6 +751,9 @@ fn apply(model: &mut ModelDocument, changes: &[Change]) -> Result<(), Failure> {
                 .checked_add(1)
                 .ok_or_else(|| failure("patch", "family version overflow"))?;
         }
+    }
+    for change in replacements {
+        components::replace(model, change)?;
     }
     assembly_edits::apply_placements(model, &placements)
 }

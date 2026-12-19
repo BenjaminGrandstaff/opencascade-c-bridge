@@ -678,6 +678,61 @@ class McpTests(unittest.TestCase):
             self.assertFalse(rebuilt['isError'], rebuilt)
             self.assertAlmostEqual(rebuilt['structuredContent']['report']['outputs'][1]['bounds_mm']['min'][2], z)
 
+    def test_guarded_component_swap_updates_grouped_bom(self):
+        request = self.client.tool('occt_get_example', dict(name='shaft'))['structuredContent']
+        model = request['model']
+        model['instances'].append(dict(base=dict(id='spare', overrides={}, provenance='test')))
+        request['outputs'].append(dict(instance='spare', output='body'))
+        request.update(step=False, stl=False, preview=False)
+
+        def vector(values, length=False):
+            return {axis: dict(value=value, dimension='length' if length else 'scalar',
+                               unit='millimeter' if length else None) for axis, value in zip('xyz', values)}
+
+        model['assembly'] = dict(configurations=[dict(id='production'), dict(id='service')])
+        model['drawings'] = [dict(id='parts', title='Supplier parts', paper_size_mm=[210, 297],
+            parts_list=dict(position_mm=[25, 180], part_numbers=dict(shaft='P-A')),
+            views=[dict(id='front', outputs=request['outputs'], origin=vector([0, 0, 0], True),
+                direction=vector([0, 0, 1]), x_axis=vector([1, 0, 0]), paper_origin_mm=[20, 20], scale=1, show_hidden=False)])]
+        result = self.client.tool('occt_build', request)
+        self.assertFalse(result['isError'], result)
+        source = result['structuredContent']
+        path = pathlib.Path(source['directory'], 'model.json')
+        accepted = path.read_bytes()
+        expected = next(node for node in json.loads(accepted)['instances'] if node['base']['id'] == 'shaft')
+        replacement = json.loads(json.dumps(model['family']))
+        replacement['id'] = 'P-B'
+        replacement['features'][0]['operation']['cylinder']['radius']['literal']['value'] = 6
+        edit = dict(build_id=source['build_id'], expected_model_sha256=source['model_sha256'],
+            outputs=request['outputs'], step=False, preview=False, configuration='production',
+            configuration_checks=dict(configurations=['production'], bom_drawing='parts'),
+            changes=[dict(action='add_family', definition=replacement),
+                dict(action='replace_component', instance='shaft', expected=expected, family='P-B', datum_map={})],
+            revision=dict(id='swap', author='test', recorded_at='test-time', message='Install supplier part P-B'))
+        tool = next(tool for tool in self.client.call('tools/list')['result']['tools'] if tool['name'] == 'occt_edit_build')
+        jsonschema.validate(edit, tool['inputSchema'])
+        preview = self.client.tool('occt_preview_edit_build', edit)
+        self.assertFalse(preview['isError'], preview)
+        rows = preview['structuredContent']['report']['configuration_checks']
+        self.assertEqual([row['configuration'] for row in rows], ['production', 'service'])
+        for row in rows:
+            self.assertEqual([(part['part'], part['quantity']) for part in row['bom_changes']['before']], [('P-A', 2)])
+            self.assertEqual([(part['part'], part['quantity']) for part in row['bom_changes']['after']], [('P-B', 1)])
+            self.assertEqual(sorted((part['part'], part['quantity']) for part in row['bom']['items']), [('P-A', 1), ('P-B', 1)])
+
+        stale = json.loads(json.dumps(edit))
+        stale['changes'][1]['expected']['base']['provenance'] = 'a different snapshot'
+        result = self.client.tool('occt_edit_build', stale)
+        self.assertTrue(result['isError'], result)
+        self.assertEqual(result['structuredContent']['stage'], 'conflict')
+
+        result = self.client.tool('occt_edit_build', edit)
+        self.assertFalse(result['isError'], result)
+        child = result['structuredContent']
+        self.assertAlmostEqual(child['report']['outputs'][0]['volume_mm3'], math.pi * 36 * 60)
+        self.assertAlmostEqual(child['report']['outputs'][1]['volume_mm3'], math.pi * 25 * 60)
+        self.assertEqual(path.read_bytes(), accepted)
+
     def test_guarded_assembly_configuration_lifecycle(self):
         request = self.client.tool('occt_get_example', dict(name='shaft'))['structuredContent']
         request.update(step=False, stl=False, preview=False)

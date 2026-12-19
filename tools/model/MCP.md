@@ -275,6 +275,8 @@ Use `configuration_placement_solves` to solve and verify several variants in a s
 See [multi-configuration placement solving](README.md#solve-several-configurations-in-one-edit).
 When a STEP mate breaks, preview can return planar face or circular bore-rim
 candidates with guarded datum changes. See [guided repair for STEP mates](README.md#guided-repair-for-step-mates).
+Use `replace_component` to swap a supplier family and map assembly datums in
+one guarded edit. See [supplier component replacement](README.md#replace-a-supplier-component).
 
 ```json
 {
